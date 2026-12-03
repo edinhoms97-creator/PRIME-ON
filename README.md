@@ -28,7 +28,10 @@ instalado não consegue atualizar.
 ## GitHub Actions
 
 `.github/workflows/build-apk.yml` compila a cada push em `main` e nas branches `arena/**`.
-O build parte do APK da última release, então o APK de referência não precisa ficar no
-repositório. Sem os segredos `PRIMEON_KEYSTORE_B64` e `PRIMEON_KEYSTORE_PASS`, o workflow
-gera o APK sem assinatura e o anexa ao run; com os segredos, ele assina e publica na
-release `v<versionName>-<versionCode>`.
+O build parte do último APK assinado commitado em `release/` (o APK de referência não
+precisa ficar no repositório) e publica o APK assinado na release
+`v<versionName>-<versionCode>`, com tamanho e SHA-256 nas notas.
+
+Sem os segredos `PRIMEON_KEYSTORE_B64` e `PRIMEON_KEYSTORE_PASS`, o runner gera o APK sem
+assinatura (anexado ao run) e publica o APK assinado de `release/`. Com os segredos, o
+próprio runner assina e publica o resultado do build.

@@ -1,0 +1,92 @@
+name: Build PRIME ON APK
+
+on:
+  push:
+    branches:
+      - main
+      - "arena/**"
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+concurrency:
+  group: primeon-build-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  build:
+    name: Build the APK
+    runs-on: ubuntu-latest
+    timeout-minutes: 30
+    env:
+      # Optional: with both secrets the runner signs the APK with the release key and the
+      # release gets that APK. Without them the runner builds the unsigned APK (uploaded as
+      # an artifact) and publishes the signed APK committed under release/.
+      PRIMEON_KEYSTORE_B64: ${{ secrets.PRIMEON_KEYSTORE_B64 }}
+      PRIMEON_KEYSTORE_PASS: ${{ secrets.PRIMEON_KEYSTORE_PASS }}
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install the toolchain
+        run: python3 tools/setup_toolchain.py
+
+      - name: Build (unsigned: no signing key in the repository secrets)
+        if: ${{ env.PRIMEON_KEYSTORE_B64 == '' }}
+        run: |
+          BASE_APK=$(ls release/PRIME-ON-*.apk | sort -V | tail -1)
+          echo "base APK: $BASE_APK"
+          SKIP_SIGN=1 BASE_APK="$BASE_APK" ./tools/build.sh
+
+      - name: Build and sign with the repository key
+        if: ${{ env.PRIMEON_KEYSTORE_B64 != '' }}
+        run: |
+          BASE_APK=$(ls release/PRIME-ON-*.apk | sort -V | tail -1)
+          echo "base APK: $BASE_APK"
+          BASE_APK="$BASE_APK" ./tools/build.sh
+
+      - name: Check that the result is a single APK
+        run: |
+          APK=$(ls dist/PRIME-ON-*.apk 2>/dev/null | head -1)
+          [ -n "$APK" ] || APK=build/primeon-unsigned.apk
+          python3 tools/check_apk.py "$APK"
+
+      - name: Upload the APK
+        uses: actions/upload-artifact@v4
+        with:
+          name: PRIME-ON-APK
+          path: |
+            dist/PRIME-ON-*.apk
+            build/primeon-unsigned.apk
+          if-no-files-found: error
+          retention-days: 30
+
+      - name: Publish the signed APK to the release
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          VERSION_CODE=$(sed -n 's/.*VERSION_CODE = \([0-9]*\).*/\1/p' src/com/primeon/app/App.java)
+          VERSION_NAME=$(sed -n 's/.*VERSION_NAME = "\([^"]*\)".*/\1/p' src/com/primeon/app/App.java)
+          TAG="v${VERSION_NAME}-${VERSION_CODE}"
+          if [ -n "$PRIMEON_KEYSTORE_B64" ]; then
+            APK="dist/PRIME-ON-${VERSION_NAME}-${VERSION_CODE}.apk"   # signed in this run
+          else
+            APK=$(ls release/PRIME-ON-*.apk | sort -V | tail -1)     # signed outside, committed
+          fi
+          SIZE=$(stat -c %s "$APK")
+          SHA=$(sha256sum "$APK" | cut -d' ' -f1)
+          NOTES=$(printf 'APK único (não é XAPK), Android 9+ (minSdk 28).\n\n- Tamanho: %s bytes\n- SHA-256: `%s`\n- Assinatura: v1 + v2 + v3\n- Build: %s/%s/actions/runs/%s\n' \
+            "$SIZE" "$SHA" "$GITHUB_SERVER_URL" "$GITHUB_REPOSITORY" "$GITHUB_RUN_ID")
+          if gh release view "$TAG" --repo "$GITHUB_REPOSITORY" >/dev/null 2>&1; then
+            gh release upload "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" --clobber
+            gh release edit "$TAG" --repo "$GITHUB_REPOSITORY" --notes "$NOTES"
+          else
+            gh release create "$TAG" "$APK" --repo "$GITHUB_REPOSITORY" \
+              --title "PRIME ON ${VERSION_NAME} (${VERSION_CODE})" --notes "$NOTES"
+          fi
