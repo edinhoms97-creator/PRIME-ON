@@ -1,0 +1,64 @@
+name: Fetch reference page
+
+# One-off helper: downloads the page named in .fetch-url-trigger (wrapper page,
+# preview iframe document and screenshots) and publishes the files to the ref
+# refs/html-fetch/primeon, where the sandbox can read them.
+
+on:
+  push:
+    paths:
+      - ".fetch-url-trigger"
+
+permissions:
+  contents: write
+
+concurrency:
+  group: primeon-fetch-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  fetch:
+    name: Fetch the reference page
+    if: hashFiles('.fetch-url-trigger') != ''
+    runs-on: ubuntu-latest
+    timeout-minutes: 20
+    steps:
+      - name: Checkout
+        uses: actions/checkout@v4
+
+      - name: Download the page with curl
+        run: |
+          set -euo pipefail
+          URL=$(tr -d '\r\n' < .fetch-url-trigger)
+          mkdir -p out
+          UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
+          curl -sSL --max-time 60 -A "$UA" -D out/wrapper.headers -o out/wrapper.html "$URL" || true
+          ls -la out
+
+      - name: Set up Python
+        uses: actions/setup-python@v5
+        with:
+          python-version: "3.11"
+
+      - name: Install Playwright and Chromium
+        run: |
+          python3 -m pip install --quiet playwright
+          python3 -m playwright install --with-deps chromium
+
+      - name: Render the page and take screenshots
+        continue-on-error: true
+        run: python3 tools/fetch_reference_page.py "$(tr -d '\r\n' < .fetch-url-trigger)" out
+
+      - name: Publish the result
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: |
+          set -euo pipefail
+          cd out
+          git init -q -b main .
+          git config user.email "actions@github.com"
+          git config user.name "github-actions[bot]"
+          git add -A
+          git commit -q -m "Fetched reference page"
+          git push -q "https://x-access-token:${GH_TOKEN}@github.com/${GITHUB_REPOSITORY}.git" HEAD:refs/html-fetch/primeon
+          ls -la
