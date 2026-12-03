@@ -427,9 +427,10 @@ public class HomePage extends Page {
     private void bindProfile() {
         Profile p = Repository.get(home).profile();
         String id = p == null ? "" : p.id;
-        if (!id.equals(profileId) || favorites == null) {
+        // always re-read: the player or another page may have changed the favourites
+        favorites = new Favorites(home, id);
+        if (!id.equals(profileId)) {
             profileId = id;
-            favorites = new Favorites(home, id);
             if (loaded) {
                 loaded = false;
             }
@@ -691,6 +692,7 @@ public class HomePage extends Page {
 
     /** Re-binds the rows and the hero (favourites may have changed in the player). */
     private void refresh() {
+        tileItems.clear();
         fillRow(0);
         fillRow(1);
         if (!featured.isEmpty()) {
@@ -707,7 +709,6 @@ public class HomePage extends Page {
     private void fillRow(int index) {
         LinearLayout row = rowViews[index];
         row.removeAllViews();
-        tileItems.clear();
         List<PosterItem> items = rowItems[index];
         for (int i = 0; i < items.size(); i++) {
             final PosterItem item = items.get(i);

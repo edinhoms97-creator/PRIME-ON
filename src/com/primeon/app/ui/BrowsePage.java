@@ -169,8 +169,27 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
         if (!loaded && !loading) {
             load();
         } else if (loaded) {
+            refreshCounts();
             rebuild();
         }
+    }
+
+    /** Reloads the history and the special-category counts (the player may have changed them). */
+    private void refreshCounts() {
+        index();
+        for (Category c : categories) {
+            if (CAT_HISTORY.equals(c.id)) {
+                c.count = countHistory();
+            } else if (CAT_ALL.equals(c.id)) {
+                c.count = mode == MODE_SERIES ? series.size() : streams.size();
+            } else if (CAT_FAV.equals(c.id)) {
+                c.count = countFavorites();
+            } else if (CAT_RESUME.equals(c.id)) {
+                c.count = countResume();
+            }
+        }
+        sidebar.updateCategories(categories);
+        sidebar.setSelected(selected);
     }
 
     public void onProfileChanged() {
@@ -187,9 +206,10 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
     private void bindProfile() {
         Profile p = Repository.get(home).profile();
         String id = p == null ? "" : p.id;
-        if (!id.equals(profileId) || favorites == null) {
+        // always re-read: the player or another page may have changed the favourites
+        favorites = new Favorites(home, id);
+        if (!id.equals(profileId)) {
             profileId = id;
-            favorites = new Favorites(home, id);
             loaded = false;
             streams.clear();
             series.clear();
@@ -428,6 +448,7 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
     public boolean onBack() {
         if (header.isSearching()) {
             header.hideSearch();
+            Ui.focusFirst(grid);
             return true;
         }
         if (!sidebarVisible) {

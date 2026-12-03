@@ -58,6 +58,17 @@ public class HomeActivity extends BaseActivity {
         }
     }
 
+    @Override
+    protected void onResume() {
+        super.onResume();
+        // coming back from the player: refresh progress bars, history and favourites
+        if (detail != null) {
+            detail.onShow();
+        } else if (current != null) {
+            current.onShow();
+        }
+    }
+
     // ------------------------------------------------------------------ navigation
 
     private HomePage homePage() {

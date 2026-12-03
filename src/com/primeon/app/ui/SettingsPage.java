@@ -93,7 +93,10 @@ public class SettingsPage extends Page implements CategoryPanel.Listener {
 
     public void onShow() {
         profile = Repository.get(home).profile();
-        sidebar.setCategories(categories);
+        // keep the section the user was on
+        sidebar.updateCategories(categories);
+        sidebar.setSelected(section);
+        render();
     }
 
     public void onProfileChanged() {

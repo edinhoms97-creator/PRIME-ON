@@ -122,7 +122,10 @@ public class SeriesDetailPage extends Page implements CategoryPanel.Listener, Po
         if (info == null && !loading) {
             load();
         } else if (info != null) {
-            Ui.focusFirst(grid);
+            // refresh the progress bars after the player
+            history.clear();
+            history.addAll(History.load(home, profileId));
+            onCategory(selected);
         }
     }
 

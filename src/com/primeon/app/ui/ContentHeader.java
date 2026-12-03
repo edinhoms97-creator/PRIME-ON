@@ -206,6 +206,8 @@ public class ContentHeader extends FrameLayout {
             return;
         }
         searchField.setText("");
+        // a hidden view keeps the focus and would swallow the D-pad keys
+        searchField.clearFocus();
         searchBox.setVisibility(View.GONE);
         center.setVisibility(View.VISIBLE);
     }

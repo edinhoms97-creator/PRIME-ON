@@ -130,7 +130,7 @@ public class SearchPage extends Page implements CategoryPanel.Listener, PosterAd
 
     public void onShow() {
         bindProfile();
-        if (!header.isSearching()) {
+        if (!header.isSearching() && header.query().length() == 0) {
             header.showSearch();
         }
         if (!loaded && !loading) {
@@ -157,9 +157,10 @@ public class SearchPage extends Page implements CategoryPanel.Listener, PosterAd
     private void bindProfile() {
         Profile p = Repository.get(home).profile();
         String id = p == null ? "" : p.id;
-        if (!id.equals(profileId) || favorites == null) {
+        // always re-read: the player or another page may have changed the favourites
+        favorites = new Favorites(home, id);
+        if (!id.equals(profileId)) {
             profileId = id;
-            favorites = new Favorites(home, id);
             loaded = false;
         }
     }
@@ -421,6 +422,7 @@ public class SearchPage extends Page implements CategoryPanel.Listener, PosterAd
     public boolean onBack() {
         if (header.isSearching()) {
             header.hideSearch();
+            Ui.focusFirst(grid);
             return true;
         }
         return false;

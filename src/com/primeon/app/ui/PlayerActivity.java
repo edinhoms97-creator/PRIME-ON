@@ -101,6 +101,7 @@ public class PlayerActivity extends BaseActivity {
     private boolean wasPlaying;
     private boolean userPaused;
     private boolean ended;
+    private boolean reconnecting;
     private boolean optionsOpen;
     private boolean videoAuto = true;
     private boolean dragging;
@@ -156,6 +157,7 @@ public class PlayerActivity extends BaseActivity {
             } else if (state == Player.STATE_READY) {
                 bufferingSince = 0;
                 reconnects = 0;
+                reconnecting = false;
                 hideBuffer();
                 lastPlayingAt = System.currentTimeMillis();
                 applyAspect();
@@ -604,6 +606,7 @@ public class PlayerActivity extends BaseActivity {
         current = m;
         isLive = m.isLive();
         reconnects = 0;
+        reconnecting = false;
         ended = false;
         userPaused = false;
         videoAuto = true;
@@ -640,7 +643,12 @@ public class PlayerActivity extends BaseActivity {
                 info("Retomando de " + formatTime(start));
             }
         }
-        player.setMediaItem(mediaItem, start);
+        if (isLive) {
+            // no position: the player starts at the live edge
+            player.setMediaItem(mediaItem);
+        } else {
+            player.setMediaItem(mediaItem, start);
+        }
         player.setPlayWhenReady(true);
         player.prepare();
 
@@ -659,9 +667,14 @@ public class PlayerActivity extends BaseActivity {
         if (player == null || current == null) {
             return;
         }
-        long position = isLive ? 0 : Math.max(0, player.getCurrentPosition());
+        long position = Math.max(0, player.getCurrentPosition());
+        reconnecting = false;
         player.clearMediaItems();
-        player.setMediaItem(mediaItem, position);
+        if (isLive) {
+            player.setMediaItem(mediaItem);
+        } else {
+            player.setMediaItem(mediaItem, position);
+        }
         player.prepare();
         player.setPlayWhenReady(true);
         bufferingSince = System.currentTimeMillis();
@@ -669,11 +682,15 @@ public class PlayerActivity extends BaseActivity {
     }
 
     private void scheduleReconnect(String message) {
+        if (reconnecting) {
+            return;
+        }
         if (reconnects >= MAX_RECONNECTS) {
             showError("A conexão com o servidor não pôde ser restabelecida.");
             return;
         }
         reconnects++;
+        reconnecting = true;
         long delay = Math.min(8000L, 1000L << (reconnects - 1));
         showBuffer(message + " (" + reconnects + "/" + MAX_RECONNECTS + ")");
         handler.removeCallbacks(reconnectRunnable);
@@ -727,6 +744,7 @@ public class PlayerActivity extends BaseActivity {
 
     private void showError(String message) {
         handler.removeCallbacks(reconnectRunnable);
+        reconnecting = false;
         hideBuffer();
         closeOptions();
         errorText.setText(message);
@@ -740,6 +758,7 @@ public class PlayerActivity extends BaseActivity {
         errorBox.setVisibility(View.GONE);
         dropFocus();
         reconnects = 0;
+        reconnecting = false;
         reconnect();
         showBuffer("Carregando…");
         showControls();
