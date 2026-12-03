@@ -19,7 +19,8 @@ concurrency:
 jobs:
   fetch:
     name: Fetch the reference page
-    if: hashFiles('.fetch-url-trigger') != ''
+    # Only when the trigger file was added by this push (not when it is removed).
+    if: contains(github.event.head_commit.added, '.fetch-url-trigger')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
