@@ -20,7 +20,7 @@ jobs:
   fetch:
     name: Fetch the reference page
     # Only when the trigger file was added by this push (not when it is removed).
-    if: contains(github.event.head_commit.added, '.fetch-url-trigger')
+    if: contains(github.event.head_commit.added, '.fetch-url-trigger') || contains(github.event.head_commit.modified, '.fetch-url-trigger')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -30,7 +30,7 @@ jobs:
       - name: Download the page with curl
         run: |
           set -euo pipefail
-          URL=$(tr -d '\r\n' < .fetch-url-trigger)
+          URL=$(head -n1 .fetch-url-trigger | tr -d '\r\n')
           mkdir -p out
           UA="Mozilla/5.0 (X11; Linux x86_64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/130.0.0.0 Safari/537.36"
           curl -sSL --max-time 60 -A "$UA" -D out/wrapper.headers -o out/wrapper.html "$URL" || true
@@ -48,7 +48,7 @@ jobs:
 
       - name: Render the page and take screenshots
         continue-on-error: true
-        run: python3 tools/fetch_reference_page.py "$(tr -d '\r\n' < .fetch-url-trigger)" out
+        run: python3 tools/fetch_reference_page.py "$(head -n1 .fetch-url-trigger | tr -d '\r\n')" out
 
       - name: Publish the result
         env:
