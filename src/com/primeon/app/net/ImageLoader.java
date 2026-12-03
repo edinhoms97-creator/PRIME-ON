@@ -4,8 +4,6 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorMatrix;
-import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.os.Handler;
@@ -14,7 +12,6 @@ import android.util.LruCache;
 import android.widget.ImageView;
 
 import com.primeon.app.App;
-import com.primeon.app.model.Settings;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -23,7 +20,10 @@ import java.net.URL;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
-/** Minimal asynchronous image loader (memory cache + thread pool). */
+/**
+ * Minimal asynchronous image loader (memory cache + thread pool). Artwork is content:
+ * posters, logos and backdrops keep their real colours, nothing is desaturated.
+ */
 public final class ImageLoader {
 
     private static final int MAX_BYTES = 4 * 1024 * 1024;
@@ -41,19 +41,6 @@ public final class ImageLoader {
     private static final ExecutorService POOL = Executors.newFixedThreadPool(4);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
-    /** Saturation 0: used when the "gray artwork" option is on. */
-    private static final ColorMatrixColorFilter GRAY = grayFilter();
-
-    private static ColorMatrixColorFilter grayFilter() {
-        ColorMatrix matrix = new ColorMatrix();
-        matrix.setSaturation(0f);
-        return new ColorMatrixColorFilter(matrix);
-    }
-
-    private static void applyArtStyle(ImageView view) {
-        view.setColorFilter(Settings.grayArt(view.getContext()) ? GRAY : null);
-    }
-
     private ImageLoader() {
     }
 
@@ -62,7 +49,6 @@ public final class ImageLoader {
         if (view == null) {
             return;
         }
-        applyArtStyle(view);
         if (url == null || url.length() == 0) {
             view.setTag(null);
             view.setImageDrawable(null);
@@ -99,35 +85,44 @@ public final class ImageLoader {
     }
 
     /**
-     * Loads a hero backdrop. Landscape covers are shown sharp; portrait posters are blurred
-     * so they can fill the 16:9 hero area without looking stretched.
+     * Loads the picture of the hero. A landscape backdrop (when the server provides one) is
+     * shown sharp; a portrait poster is blurred so it can fill the 16:9 area without looking
+     * stretched. The picture that is on screen stays until the new one is ready.
      */
-    public static void loadBackdrop(final ImageView view, final String url) {
+    public static void loadHero(final ImageView view, final String backdropUrl,
+                                final String posterUrl) {
         if (view == null) {
             return;
         }
-        applyArtStyle(view);
-        if (url == null || url.length() == 0) {
+        String backdrop = backdropUrl == null ? "" : backdropUrl;
+        final String poster = posterUrl == null ? "" : posterUrl;
+        final String primary = backdrop.length() > 0 ? backdrop : poster;
+        if (primary.length() == 0) {
             view.setTag(null);
             view.setImageDrawable(null);
             return;
         }
-        String key = url + "#bg";
+        final String key = primary + "#hero";
         view.setTag(key);
         Bitmap cached = CACHE.get(key);
         if (cached != null) {
             view.setImageBitmap(cached);
             return;
         }
-        view.setImageDrawable(null);
         POOL.execute(new Runnable() {
             public void run() {
-                final Bitmap source = download(url, 640);
+                Bitmap source = download(primary, 1280);
+                boolean sharp = true;
+                if (source == null && !primary.equals(poster)) {
+                    // the backdrop could not be downloaded: use the poster
+                    source = download(poster, 640);
+                    sharp = false;
+                }
                 if (source == null) {
                     return;
                 }
-                final Bitmap bitmap = source.getHeight() > source.getWidth() * 1.1f
-                        ? blur(source) : source;
+                final Bitmap bitmap = sharp && source.getHeight() <= source.getWidth() * 1.1f
+                        ? source : blur(source);
                 CACHE.put(key, bitmap);
                 MAIN.post(new Runnable() {
                     public void run() {

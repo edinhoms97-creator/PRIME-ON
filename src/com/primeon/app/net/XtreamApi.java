@@ -256,6 +256,23 @@ public class XtreamApi {
         return out;
     }
 
+    /** First landscape picture of "backdrop_path" (may be a list or a single string). */
+    private static String firstBackdrop(JSONObject o) {
+        Object value = o.opt("backdrop_path");
+        if (value instanceof JSONArray) {
+            JSONArray arr = (JSONArray) value;
+            for (int i = 0; i < arr.length(); i++) {
+                String s = arr.optString(i, "");
+                if (s.length() > 0) {
+                    return s;
+                }
+            }
+        } else if (value instanceof String) {
+            return (String) value;
+        }
+        return "";
+    }
+
     /** Details of one movie (get_vod_info). */
     public static MovieInfo parseVodInfo(String json) throws JSONException {
         JSONObject root = new JSONObject(json);
@@ -266,10 +283,12 @@ public class XtreamApi {
         MovieInfo info = new MovieInfo();
         info.name = Json.str(meta, "name");
         info.cover = Json.str(meta, "movie_image");
+        info.backdrop = firstBackdrop(meta);
         info.plot = Json.str(meta, "plot");
         info.cast = Json.str(meta, "cast");
         info.director = Json.str(meta, "director");
         info.genre = Json.str(meta, "genre");
+        info.age = Json.str(meta, "age");
         info.year = Texts.year(Json.str(meta, "releasedate"));
         if (info.year.length() == 0) {
             info.year = Texts.year(Json.str(meta, "releaseDate"));
@@ -393,10 +412,12 @@ public class XtreamApi {
         if (meta != null) {
             info.name = Json.str(meta, "name");
             info.cover = Json.str(meta, "cover");
+            info.backdrop = firstBackdrop(meta);
             info.plot = Json.str(meta, "plot");
             info.cast = Json.str(meta, "cast");
             info.director = Json.str(meta, "director");
             info.genre = Json.str(meta, "genre");
+            info.age = Json.str(meta, "age");
             info.year = Texts.year(Json.str(meta, "releaseDate"));
             info.rating = Texts.rating(Json.str(meta, "rating"));
         }

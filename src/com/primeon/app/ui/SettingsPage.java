@@ -14,7 +14,6 @@ import com.primeon.app.model.Category;
 import com.primeon.app.model.History;
 import com.primeon.app.model.Profile;
 import com.primeon.app.model.Settings;
-import com.primeon.app.model.UserInfo;
 import com.primeon.app.net.Repository;
 import com.primeon.app.net.UpdateChecker;
 
@@ -38,19 +37,17 @@ public class SettingsPage extends ShellPage {
     private final List<Category> categories = new ArrayList<Category>();
 
     private Profile profile;
-    private UserInfo info;
-    private boolean infoLoading;
     private int section;
 
     public SettingsPage(HomeActivity home) {
-        super(home, TopBar.SECTION_NONE, "Config", false);
+        super(home, TopBar.SECTION_NONE, STYLE_SERIES, false);
         header.setMenuVisible(false);
         header.setSearchVisible(false);
 
         ScrollView scroll = new ScrollView(home);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
-        scroll.setPadding(Ui.px(3), 0, Ui.px(5.4f), Ui.px(8));
+        scroll.setPadding(Ui.px(28), 0, Ui.px(19), Ui.px(8));
         rows = Ui.column(home);
         rows.setFocusable(false);
         scroll.addView(rows, new FrameLayout.LayoutParams(MATCH, WRAP));
@@ -71,8 +68,6 @@ public class SettingsPage extends ShellPage {
     }
 
     public void onProfileChanged() {
-        info = null;
-        infoLoading = false;
         profile = Repository.get(home).profile();
     }
 
@@ -106,10 +101,10 @@ public class SettingsPage extends ShellPage {
         }
 
         FrameLayout wrap = new FrameLayout(home);
-        wrap.setBackground(Ui.shape(Ui.GLASS, 3, 0, 0));
+        wrap.setBackground(Ui.shape(0x33FFFFFF, 6, 0x1FFFFFFF, 0.5f));
         wrap.addView(card, new FrameLayout.LayoutParams(MATCH, WRAP));
         View border = new View(home);
-        border.setBackground(Ui.shape(0x00000000, 3, Color.WHITE, 1.6f));
+        border.setBackground(Ui.shape(0x00000000, 6, Color.WHITE, 1.2f));
         border.setVisibility(View.GONE);
         wrap.addView(border, new FrameLayout.LayoutParams(MATCH, MATCH));
         if (click != null) {
@@ -170,23 +165,6 @@ public class SettingsPage extends ShellPage {
                 });
         addRow("Servidor", profile == null ? "—" : profile.shortHost(), null, null);
         addRow("Usuário", profile == null ? "—" : profile.username, null, null);
-        String status = "Toque para consultar";
-        if (infoLoading) {
-            status = "Consultando…";
-        } else if (info != null) {
-            status = info.active() ? "Ativo" : ("Inativo (" + info.status + ")");
-            String exp = info.expDateFormatted();
-            if (exp.length() > 0) {
-                status += " • expira em " + exp;
-            }
-        }
-        addRow("Status da assinatura", status, null, new View.OnClickListener() {
-            public void onClick(View v) {
-                authenticate();
-            }
-        });
-        addRow("Conexões ativas", info == null ? "—"
-                        : info.activeConnections + " de " + info.maxConnections, null, null);
         addRow("Atualizar listas", "Recarregar",
                 "Busca novamente canais, filmes e séries no servidor", new View.OnClickListener() {
                     public void onClick(View v) {
@@ -194,32 +172,6 @@ public class SettingsPage extends ShellPage {
                         toast("Listas atualizadas.");
                     }
                 });
-    }
-
-    private void authenticate() {
-        if (infoLoading) {
-            return;
-        }
-        infoLoading = true;
-        render();
-        Repository.get(home).authenticate(new Call<UserInfo>() {
-            public void onResult(UserInfo result) {
-                infoLoading = false;
-                info = result;
-                if (section == 0) {
-                    render();
-                }
-            }
-
-            public void onError(String message) {
-                infoLoading = false;
-                info = null;
-                toast(message);
-                if (section == 0) {
-                    render();
-                }
-            }
-        });
     }
 
     private void renderPlayback() {
@@ -273,13 +225,6 @@ public class SettingsPage extends ShellPage {
                                         render();
                                     }
                                 });
-                    }
-                });
-        addRow("Arte em tons de cinza", onOff(Settings.grayArt(home)),
-                "Mostra pôsteres, logos e fundos em preto e branco", new View.OnClickListener() {
-                    public void onClick(View v) {
-                        Settings.setGrayArt(home, !Settings.grayArt(home));
-                        render();
                     }
                 });
     }

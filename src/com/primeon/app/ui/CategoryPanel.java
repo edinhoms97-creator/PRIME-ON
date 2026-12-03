@@ -1,14 +1,8 @@
 package com.primeon.app.ui;
 
 import android.content.Context;
-import android.graphics.Canvas;
 import android.graphics.Color;
-import android.graphics.ColorFilter;
-import android.graphics.Paint;
-import android.graphics.PixelFormat;
-import android.graphics.Rect;
 import android.graphics.drawable.ColorDrawable;
-import android.graphics.drawable.Drawable;
 import android.text.Editable;
 import android.text.TextWatcher;
 import android.view.Gravity;
@@ -29,9 +23,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Left panel of the catalogue screens (reference images 2, 4 and 5): back arrow, section
- * title, close button, the "Pesquisa em categorias" field and the category rows with their
- * item counts. The selected row is a white block with black text.
+ * Left panel of the catalogue screens (reference images 2, 3 and 4): the "Pesquisa em
+ * categorias" field and the category rows with their item counts.
+ * <ul>
+ * <li>{@link CategoryAdapter#STYLE_TV}: the field and the boxed rows sit directly on the
+ * page;</li>
+ * <li>{@link CategoryAdapter#STYLE_MOVIES}: the field is above a rounded graphite panel
+ * that holds the rows;</li>
+ * <li>{@link CategoryAdapter#STYLE_SERIES}: the field is inside the graphite panel.</li>
+ * </ul>
+ * The panel is 136 design units wide and starts at x = 19.
  */
 public class CategoryPanel extends LinearLayout {
 
@@ -43,10 +44,10 @@ public class CategoryPanel extends LinearLayout {
         void onClosePressed();
     }
 
-    /** Panel width in design units (about one third of the 640-unit screen). */
-    public static final int WIDTH = 216;
-    /** Right edge of the rows, the header and the search field (design units). */
-    public static final float CONTENT_RIGHT = 148f;
+    /** Panel width in design units. */
+    public static final int WIDTH = 136;
+    /** Distance between the left edge of the screen and the panel. */
+    public static final int MARGIN_LEFT = 19;
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -56,113 +57,48 @@ public class CategoryPanel extends LinearLayout {
     private final CategoryAdapter adapter;
     private final ListView list;
     private final EditText search;
-    private final TextView title;
     private final Listener listener;
 
-    public CategoryPanel(Context context, String titleText, boolean showSearch, Listener listener) {
+    public CategoryPanel(Context context, int style, boolean showSearch, Listener listener) {
         super(context);
         this.listener = listener;
         setOrientation(LinearLayout.VERTICAL);
-        setBackgroundColor(Ui.PANEL);
+        setPadding(Ui.px(MARGIN_LEFT), 0, 0, 0);
 
-        // decorative arc at the left edge (part of a large circle, as in the reference)
-        View arc = new View(context);
-        arc.setBackground(new ArcDrawable());
-        LinearLayout.LayoutParams arcParams = Ui.lp(Ui.px(10), Ui.px(56));
-        arcParams.topMargin = Ui.px(6);
-        addView(arc, arcParams);
-
-        // header: back arrow, section title, close
-        FrameLayout header = new FrameLayout(context);
-        header.setLayoutParams(Ui.lp(MATCH, Ui.px(30)));
-
-        ImageView back = Ui.iconButton(context, IconDrawable.BACK, 12, 22, Color.WHITE);
-        back.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                if (CategoryPanel.this.listener != null) {
-                    CategoryPanel.this.listener.onBackPressed();
-                }
+        LinearLayout box = this;
+        if (style == CategoryAdapter.STYLE_MOVIES) {
+            // the field is above the panel
+            if (showSearch) {
+                addView(buildSearch(style), searchParams(style));
+            } else {
+                addView(new View(context), Ui.lp(MATCH, Ui.px(18.7f)));
             }
-        });
-        FrameLayout.LayoutParams backParams = new FrameLayout.LayoutParams(Ui.px(22), Ui.px(22));
-        backParams.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-        backParams.leftMargin = Ui.px(16);
-        header.addView(back, backParams);
-
-        title = Ui.caps(context, titleText, 9.5f, Ui.TEXT, true, 0.12f);
-        title.setGravity(Gravity.CENTER);
-        title.setSingleLine(true);
-        Ui.ellipsize(title, 1);
-        FrameLayout.LayoutParams titleParams = new FrameLayout.LayoutParams(MATCH, WRAP);
-        titleParams.gravity = Gravity.CENTER_VERTICAL;
-        titleParams.leftMargin = Ui.px(40);
-        titleParams.rightMargin = Ui.px(WIDTH - CONTENT_RIGHT + 40);
-        header.addView(title, titleParams);
-
-        ImageView close = Ui.iconButton(context, IconDrawable.CLOSE, 11, 22, Color.WHITE);
-        close.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                if (CategoryPanel.this.listener != null) {
-                    CategoryPanel.this.listener.onClosePressed();
-                }
+            box = new LinearLayout(context);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setBackground(Ui.shape(Ui.PANEL, 7, 0, 0));
+            LinearLayout.LayoutParams boxParams = Ui.lp(MATCH, 0, 1f);
+            boxParams.topMargin = Ui.px(5.8f);
+            addView(box, boxParams);
+        } else if (style == CategoryAdapter.STYLE_SERIES) {
+            box = new LinearLayout(context);
+            box.setOrientation(LinearLayout.VERTICAL);
+            box.setBackground(Ui.shape(Ui.PANEL, 7, 0, 0));
+            box.setPadding(Ui.px(10.5f), Ui.px(9.3f), Ui.px(10.5f), 0);
+            LinearLayout.LayoutParams boxParams = Ui.lp(MATCH, 0, 1f);
+            boxParams.topMargin = Ui.px(15f);
+            addView(box, boxParams);
+            if (showSearch) {
+                box.addView(buildSearch(style), searchParams(style));
+            } else {
+                box.addView(new View(context), Ui.lp(MATCH, Ui.px(19.7f)));
             }
-        });
-        FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(Ui.px(22), Ui.px(22));
-        closeParams.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-        closeParams.leftMargin = Ui.px(CONTENT_RIGHT - 22);
-        header.addView(close, closeParams);
-        addView(header);
-
-        // search field
-        EditText searchField = null;
-        if (showSearch) {
-            LinearLayout field = Ui.row(context);
-            field.setBackground(Ui.shape(Ui.FIELD, 0, 0, 0));
-            LinearLayout.LayoutParams fp = Ui.lp(MATCH, Ui.px(26));
-            fp.leftMargin = Ui.px(16.5f);
-            field.setLayoutParams(fp);
-
-            ImageView icon = new ImageView(context);
-            icon.setImageDrawable(new IconDrawable(IconDrawable.SEARCH, Ui.TEXT_DIM, Ui.px(1.4f)));
-            icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            LinearLayout.LayoutParams ip = Ui.lp(Ui.px(26), Ui.px(26));
-            ip.leftMargin = Ui.px(2);
-            field.addView(icon, ip);
-
-            EditText input = new EditText(context);
-            input.setHint("Pesquisa em categorias");
-            Ui.styleInput(input);
-            input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(8.2f));
-            input.setSingleLine(true);
-            input.setBackgroundColor(0x00000000);
-            input.setPadding(0, 0, Ui.px(6), 0);
-            input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-            input.setLayoutParams(Ui.lp(0, MATCH, 1f));
-            input.addTextChangedListener(new TextWatcher() {
-                public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-                }
-
-                public void onTextChanged(CharSequence s, int start, int before, int count) {
-                }
-
-                public void afterTextChanged(Editable s) {
-                    applyFilter(s == null ? "" : s.toString(), true);
-                }
-            });
-            field.addView(input);
-            addView(field);
-            searchField = input;
+        } else if (showSearch) {
+            addView(buildSearch(style), searchParams(style));
         } else {
-            View gap = new View(context);
-            gap.setLayoutParams(Ui.lp(MATCH, Ui.px(8)));
-            addView(gap);
+            addView(new View(context), Ui.lp(MATCH, Ui.px(17f)));
         }
-        search = searchField;
 
-        View listGap = new View(context);
-        addView(listGap, Ui.lp(MATCH, Ui.px(5)));
-
-        adapter = new CategoryAdapter(context, new CategoryAdapter.OnSelect() {
+        adapter = new CategoryAdapter(context, style, new CategoryAdapter.OnSelect() {
             public void onSelect(int index) {
                 if (CategoryPanel.this.listener != null) {
                     CategoryPanel.this.listener.onCategory(index);
@@ -181,11 +117,90 @@ public class CategoryPanel extends LinearLayout {
         list.setBackgroundColor(Color.TRANSPARENT);
         list.setVerticalScrollBarEnabled(false);
         list.setClipToPadding(false);
-        addView(list, Ui.lp(MATCH, 0, 1f));
+        if (style == CategoryAdapter.STYLE_MOVIES) {
+            list.setPadding(0, Ui.px(7.1f), 0, Ui.px(8f));
+        }
+        LinearLayout.LayoutParams listParams = Ui.lp(MATCH, 0, 1f);
+        listParams.topMargin = Ui.px(style == CategoryAdapter.STYLE_TV ? 11.1f
+                : (style == CategoryAdapter.STYLE_MOVIES ? 0f : 11.5f));
+        box.addView(list, listParams);
+
+        search = showSearch ? findSearch(this) : null;
     }
 
-    public void setTitle(String text) {
-        title.setText(text == null ? "" : text.toUpperCase(Ui.PT_BR));
+    private LinearLayout.LayoutParams searchParams(int style) {
+        float height = style == CategoryAdapter.STYLE_TV ? 17f
+                : (style == CategoryAdapter.STYLE_MOVIES ? 18.7f : 19.7f);
+        LinearLayout.LayoutParams params = Ui.lp(MATCH, Ui.px(height));
+        if (style == CategoryAdapter.STYLE_TV) {
+            params.topMargin = Ui.px(12.6f);
+        } else if (style == CategoryAdapter.STYLE_MOVIES) {
+            params.topMargin = Ui.px(18.7f);
+        }
+        return params;
+    }
+
+    private static EditText findSearch(ViewGroup group) {
+        for (int i = 0; i < group.getChildCount(); i++) {
+            View child = group.getChildAt(i);
+            if (child instanceof EditText) {
+                return (EditText) child;
+            }
+            if (child instanceof ViewGroup) {
+                EditText found = findSearch((ViewGroup) child);
+                if (found != null) {
+                    return found;
+                }
+            }
+        }
+        return null;
+    }
+
+    private View buildSearch(int style) {
+        FrameLayout field = new FrameLayout(context());
+        boolean tv = style == CategoryAdapter.STYLE_TV;
+        field.setBackground(Ui.shape(tv ? 0xFF2A2C30 : (style == CategoryAdapter.STYLE_MOVIES
+                ? 0xFF3A3D42 : 0xFF2A2C30), tv ? 6 : 5, 0x40FFFFFF, 0.5f));
+
+        EditText input = new EditText(context());
+        input.setHint("Pesquisa em categorias");
+        Ui.styleInput(input);
+        input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(tv ? 9f : 8.6f));
+        input.setSingleLine(true);
+        input.setBackgroundColor(0x00000000);
+        input.setPadding(0, 0, 0, 0);
+        input.setGravity(Gravity.CENTER_VERTICAL);
+        input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
+        input.addTextChangedListener(new TextWatcher() {
+            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
+            }
+
+            public void onTextChanged(CharSequence s, int start, int before, int count) {
+            }
+
+            public void afterTextChanged(Editable s) {
+                applyFilter(s == null ? "" : s.toString(), true);
+            }
+        });
+        FrameLayout.LayoutParams inputParams = new FrameLayout.LayoutParams(MATCH, MATCH);
+        inputParams.leftMargin = Ui.px(style == CategoryAdapter.STYLE_SERIES ? 7 : 9);
+        inputParams.rightMargin = Ui.px(style == CategoryAdapter.STYLE_SERIES ? 7 : 24);
+        field.addView(input, inputParams);
+
+        if (style != CategoryAdapter.STYLE_SERIES) {
+            ImageView icon = new ImageView(context());
+            icon.setImageDrawable(new IconDrawable(IconDrawable.SEARCH, Ui.TEXT_DIM, Ui.px(1.3f)));
+            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+            FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(Ui.px(9), Ui.px(9));
+            iconParams.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
+            iconParams.rightMargin = Ui.px(8);
+            field.addView(icon, iconParams);
+        }
+        return field;
+    }
+
+    private Context context() {
+        return getContext();
     }
 
     /** Replaces the categories and selects the first one. */
@@ -249,44 +264,6 @@ public class CategoryPanel extends LinearLayout {
     public void clearSearch() {
         if (search != null && search.getText().length() > 0) {
             search.setText("");
-        }
-    }
-
-    /** Thin gray arc at the top-left corner of the panel. */
-    private static final class ArcDrawable extends Drawable {
-        private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
-
-        ArcDrawable() {
-            paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1f, Ui.px(0.6f)));
-            paint.setColor(0xFF6E6E6E);
-            paint.setStrokeCap(Paint.Cap.ROUND);
-        }
-
-        @Override
-        public void draw(Canvas canvas) {
-            Rect b = getBounds();
-            // circle centred far to the left; only its right edge is visible
-            float radius = b.height() * 0.78f;
-            float cx = b.left - radius + b.width() * 0.55f;
-            float cy = b.top + b.height() * 0.5f;
-            canvas.drawArc(new android.graphics.RectF(cx - radius, cy - radius, cx + radius, cy + radius),
-                    -38f, 76f, false, paint);
-        }
-
-        @Override
-        public void setAlpha(int alpha) {
-            paint.setAlpha(alpha);
-        }
-
-        @Override
-        public void setColorFilter(ColorFilter colorFilter) {
-            paint.setColorFilter(colorFilter);
-        }
-
-        @Override
-        public int getOpacity() {
-            return PixelFormat.TRANSLUCENT;
         }
     }
 }

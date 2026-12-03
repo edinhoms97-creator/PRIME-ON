@@ -23,8 +23,12 @@ public class PosterItem {
     public float progress = -1f;
     /** Small tag shown on the card in mixed grids ("FILME", "SÉRIE", "CANAL"). */
     public String tag = "";
-    /** Channel number of live cards. */
+    /** Channel number of live cards (0 when unknown). */
     public int number;
+    /** Live cards: the programme that is on now. */
+    public String subtitle = "";
+    /** Live cards: how much of the programme has been shown (0..1, -1 when unknown). */
+    public float fraction = -1f;
 
     public PosterItem(int kind, String title, String image, String rating, Object ref) {
         this.kind = kind;

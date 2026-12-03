@@ -4,6 +4,7 @@ import android.content.Context;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.BaseAdapter;
+import android.widget.GridView;
 
 import java.util.ArrayList;
 import java.util.List;
@@ -17,12 +18,10 @@ public class PosterAdapter extends BaseAdapter {
         void onLongClick(PosterItem item);
     }
 
-    private static final int TYPE_CHANNEL = 0;
-    private static final int TYPE_POSTER = 1;
-
     private final Context context;
     private final List<PosterItem> items = new ArrayList<PosterItem>();
     private final OnClick listener;
+    private int style = Cards.STYLE_UNDER;
     private int cardWidthPx;
     private boolean showTags;
     private int focusedPosition = -1;
@@ -47,7 +46,13 @@ public class PosterAdapter extends BaseAdapter {
         return items;
     }
 
-    /** Shows the "FILME / SÉRIE / CANAL" tag on poster cards (mixed grids). */
+    /** Card layout used for every item of the grid. */
+    public void setStyle(int style) {
+        this.style = style;
+        notifyDataSetChanged();
+    }
+
+    /** Shows the "FILME / SÉRIE / CANAL" tag on the cards (mixed grids). */
     public void setShowTags(boolean show) {
         showTags = show;
         notifyDataSetChanged();
@@ -80,20 +85,17 @@ public class PosterAdapter extends BaseAdapter {
 
     @Override
     public int getViewTypeCount() {
-        return 2;
+        return 1;
     }
 
     @Override
     public int getItemViewType(int position) {
-        int kind = items.get(position).kind;
-        return kind == PosterItem.KIND_CHANNEL || kind == PosterItem.KIND_EPISODE
-                ? TYPE_CHANNEL : TYPE_POSTER;
+        return 0;
     }
 
     public View getView(int position, View convertView, ViewGroup parent) {
         if (convertView == null) {
-            Cards.Card card = getItemViewType(position) == TYPE_CHANNEL
-                    ? Cards.channel(context) : Cards.poster(context);
+            Cards.Card card = Cards.create(context, style);
             convertView = card.root;
             convertView.setTag(card);
         }
@@ -105,7 +107,7 @@ public class PosterAdapter extends BaseAdapter {
      * Rebinds the cards that are on screen (for instance after a Watch List change) without
      * touching the scroll position or the focus.
      */
-    public void refreshVisible(android.widget.GridView grid) {
+    public void refreshVisible(GridView grid) {
         if (grid == null) {
             return;
         }
@@ -124,6 +126,10 @@ public class PosterAdapter extends BaseAdapter {
         Cards.Card card = (Cards.Card) convertView.getTag();
         if (item.tag == null || item.tag.length() == 0) {
             item.tag = showTags ? Items.tagOf(item) : "";
+        }
+        if (item.kind == PosterItem.KIND_CHANNEL && item.number <= 0) {
+            // channels without a number are numbered by their position in the list
+            item.number = position + 1;
         }
         Cards.bind(card, item, cardWidthPx);
         Cards.clickable(card, new View.OnClickListener() {

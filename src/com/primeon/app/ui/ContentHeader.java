@@ -15,9 +15,10 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Header of the content area (right of the category panel), as in the reference screens:
- * [key + category title] on the left, search and "more" icons on the right. The search icon
- * toggles an inline field that filters the grid.
+ * Strip above the grid, on the right of the category panel. It shows the name of the
+ * category being browsed (Séries, Watch List, Novos & Recentes, Busca) and three small
+ * buttons: search inside the list, the options menu and, when the panel is hidden, the
+ * button that brings it back. The search button opens an inline field that filters the grid.
  */
 public class ContentHeader extends FrameLayout {
 
@@ -29,13 +30,13 @@ public class ContentHeader extends FrameLayout {
         void onList();
     }
 
-    public static final int HEIGHT = 32;
+    /** Height of the strip in each layout (design units). */
+    public static final float HEIGHT_TV = 12.6f;
+    public static final float HEIGHT_MOVIES = 16.8f;
+    public static final float HEIGHT_SERIES = 37f;
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
-    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
-    private final LinearLayout center;
-    private final ImageView keyIcon;
     private final TextView title;
     private final ImageView searchButton;
     private final ImageView menuButton;
@@ -43,13 +44,28 @@ public class ContentHeader extends FrameLayout {
     private final LinearLayout searchBox;
     private final EditText searchField;
     private final Listener listener;
+    private final float titleLeft;
 
-    public ContentHeader(Context context, Listener listener) {
+    /**
+     * @param height      height of the strip in design units
+     * @param titleLeft   left inset of the title (same as the grid's)
+     * @param titleTop    top inset of the title
+     * @param fieldHeight height of the inline search field
+     */
+    public ContentHeader(Context context, Listener listener, float height, float titleLeft,
+                         float titleTop, float fieldHeight) {
         super(context);
         this.listener = listener;
+        this.titleLeft = titleLeft;
+        float iconSize = height < 20f ? 11f : 14f;
+        float iconTop = titleTop - (iconSize - 10f) / 2f;
+        if (iconTop < 0f) {
+            iconTop = 0f;
+        }
 
         // button that reopens the category panel when it is collapsed
-        listButton = Ui.iconButton(context, IconDrawable.LIST, 11, 20, Color.WHITE);
+        listButton = Ui.iconButton(context, IconDrawable.LIST, iconSize * 0.6f, iconSize,
+                Color.WHITE);
         listButton.setVisibility(View.GONE);
         listButton.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -58,43 +74,41 @@ public class ContentHeader extends FrameLayout {
                 }
             }
         });
-        FrameLayout.LayoutParams listParams = new FrameLayout.LayoutParams(Ui.px(20), Ui.px(20));
-        listParams.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-        listParams.leftMargin = Ui.px(4);
+        FrameLayout.LayoutParams listParams = new FrameLayout.LayoutParams(Ui.px(iconSize),
+                Ui.px(iconSize));
+        listParams.gravity = Gravity.START | Gravity.TOP;
+        listParams.leftMargin = Ui.px(titleLeft);
+        listParams.topMargin = Ui.px(iconTop);
         addView(listButton, listParams);
 
-        // [key + title] on the left
-        center = Ui.row(context);
-        center.setGravity(Gravity.CENTER_VERTICAL);
-        keyIcon = new ImageView(context);
-        keyIcon.setImageDrawable(new IconDrawable(IconDrawable.KEY, Ui.KEY, Ui.px(2f)));
-        keyIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        keyIcon.setVisibility(View.GONE);
-        center.addView(keyIcon, Ui.lp(Ui.px(11), Ui.px(11)));
-        title = Ui.caps(context, "", 10.5f, Ui.TEXT, true, 0.03f);
+        // category title
+        title = Ui.caps(context, "", 9f, Ui.TEXT, true, 0.04f);
+        title.setGravity(Gravity.CENTER_VERTICAL);
         Ui.ellipsize(title, 1);
-        LinearLayout.LayoutParams titleParams = Ui.lp(WRAP, WRAP);
-        titleParams.leftMargin = Ui.px(3);
-        center.addView(title, titleParams);
-        FrameLayout.LayoutParams centerParams = new FrameLayout.LayoutParams(WRAP, WRAP);
-        centerParams.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-        centerParams.leftMargin = Ui.px(10);
-        centerParams.rightMargin = Ui.px(62);
-        addView(center, centerParams);
+        FrameLayout.LayoutParams titleParams = new FrameLayout.LayoutParams(MATCH, Ui.px(10));
+        titleParams.gravity = Gravity.START | Gravity.TOP;
+        titleParams.leftMargin = Ui.px(titleLeft);
+        titleParams.rightMargin = Ui.px(iconSize * 3 + 30f);
+        titleParams.topMargin = Ui.px(titleTop);
+        addView(title, titleParams);
 
-        // search / more icons (right)
-        searchButton = Ui.iconButton(context, IconDrawable.SEARCH, 12, 20, Color.WHITE);
+        // search / options icons (right)
+        searchButton = Ui.iconButton(context, IconDrawable.SEARCH, iconSize * 0.6f, iconSize,
+                Color.WHITE);
         searchButton.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 toggleSearch();
             }
         });
-        FrameLayout.LayoutParams searchParams = new FrameLayout.LayoutParams(Ui.px(20), Ui.px(20));
-        searchParams.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
-        searchParams.rightMargin = Ui.px(34);
+        FrameLayout.LayoutParams searchParams = new FrameLayout.LayoutParams(Ui.px(iconSize),
+                Ui.px(iconSize));
+        searchParams.gravity = Gravity.END | Gravity.TOP;
+        searchParams.rightMargin = Ui.px(16f + iconSize + 4f);
+        searchParams.topMargin = Ui.px(iconTop);
         addView(searchButton, searchParams);
 
-        menuButton = Ui.iconButton(context, IconDrawable.MORE, 12, 20, Color.WHITE);
+        menuButton = Ui.iconButton(context, IconDrawable.MORE, iconSize * 0.6f, iconSize,
+                Color.WHITE);
         menuButton.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (ContentHeader.this.listener != null) {
@@ -102,28 +116,32 @@ public class ContentHeader extends FrameLayout {
                 }
             }
         });
-        FrameLayout.LayoutParams menuParams = new FrameLayout.LayoutParams(Ui.px(20), Ui.px(20));
-        menuParams.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
-        menuParams.rightMargin = Ui.px(8);
+        FrameLayout.LayoutParams menuParams = new FrameLayout.LayoutParams(Ui.px(iconSize),
+                Ui.px(iconSize));
+        menuParams.gravity = Gravity.END | Gravity.TOP;
+        menuParams.rightMargin = Ui.px(16f);
+        menuParams.topMargin = Ui.px(iconTop);
         addView(menuButton, menuParams);
 
         // inline search field
         searchBox = Ui.row(context);
-        searchBox.setBackground(Ui.shape(Ui.FIELD, 3, 0, 0));
+        searchBox.setBackground(Ui.shape(Ui.FIELD, 4, 0x40FFFFFF, 0.5f));
         searchBox.setVisibility(View.GONE);
+        float inner = fieldHeight >= 20f ? 9f : 7f;
         ImageView fieldIcon = new ImageView(context);
-        fieldIcon.setImageDrawable(new IconDrawable(IconDrawable.SEARCH, Ui.TEXT_DIM, Ui.px(1.4f)));
+        fieldIcon.setImageDrawable(new IconDrawable(IconDrawable.SEARCH, Ui.TEXT_DIM, Ui.px(1.2f)));
         fieldIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        LinearLayout.LayoutParams fieldIconParams = Ui.lp(Ui.px(22), Ui.px(22));
-        fieldIconParams.leftMargin = Ui.px(2);
+        LinearLayout.LayoutParams fieldIconParams = Ui.lp(Ui.px(inner), Ui.px(inner));
+        fieldIconParams.leftMargin = Ui.px(fieldHeight >= 20f ? 5f : 3f);
         searchBox.addView(fieldIcon, fieldIconParams);
         searchField = new EditText(context);
         searchField.setHint("Pesquisar nesta lista");
         Ui.styleInput(searchField);
-        searchField.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(8.6f));
+        searchField.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
+                Ui.textSize(fieldHeight >= 20f ? 8.6f : 7.4f));
         searchField.setSingleLine(true);
         searchField.setBackgroundColor(0x00000000);
-        searchField.setPadding(0, 0, Ui.px(6), 0);
+        searchField.setPadding(0, 0, Ui.px(4), 0);
         searchField.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
         searchField.addTextChangedListener(new TextWatcher() {
             public void beforeTextChanged(CharSequence s, int start, int count, int after) {
@@ -138,20 +156,22 @@ public class ContentHeader extends FrameLayout {
                 }
             }
         });
-        searchBox.addView(searchField, Ui.lp(0, MATCH, 1f));
-        FrameLayout.LayoutParams boxParams = new FrameLayout.LayoutParams(MATCH, Ui.px(22));
-        boxParams.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-        boxParams.leftMargin = Ui.px(8);
-        boxParams.rightMargin = Ui.px(58);
+        LinearLayout.LayoutParams inputParams = Ui.lp(0, MATCH, 1f);
+        inputParams.leftMargin = Ui.px(3);
+        searchBox.addView(searchField, inputParams);
+        FrameLayout.LayoutParams boxParams = new FrameLayout.LayoutParams(MATCH, Ui.px(fieldHeight));
+        boxParams.gravity = Gravity.START | Gravity.TOP;
+        boxParams.leftMargin = Ui.px(titleLeft);
+        boxParams.rightMargin = Ui.px(16f + iconSize * 2 + 8f);
+        boxParams.topMargin = Ui.px(Math.max(0f, (height - fieldHeight) / 2f));
         addView(searchBox, boxParams);
     }
 
     public void setTitle(String text, boolean locked) {
         title.setText(text == null ? "" : text);
-        keyIcon.setVisibility(locked ? View.VISIBLE : View.GONE);
     }
 
-    /** Shows or hides the "more" button (sorting and other options). */
+    /** Shows or hides the options button (sorting and other options). */
     public void setMenuVisible(boolean visible) {
         menuButton.setVisibility(visible ? View.VISIBLE : View.GONE);
     }
@@ -163,9 +183,9 @@ public class ContentHeader extends FrameLayout {
 
     public void setListVisible(boolean visible) {
         listButton.setVisibility(visible ? View.VISIBLE : View.GONE);
-        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) center.getLayoutParams();
-        p.leftMargin = Ui.px(visible ? 28 : 10);
-        center.setLayoutParams(p);
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) title.getLayoutParams();
+        p.leftMargin = Ui.px(visible ? titleLeft + 15f : titleLeft);
+        title.setLayoutParams(p);
     }
 
     public boolean isSearching() {
@@ -178,7 +198,7 @@ public class ContentHeader extends FrameLayout {
 
     public void showSearch() {
         searchBox.setVisibility(View.VISIBLE);
-        center.setVisibility(View.GONE);
+        title.setVisibility(View.GONE);
         searchField.requestFocus();
         // the page may not be attached yet: ask again once it is
         searchField.post(new Runnable() {
@@ -198,7 +218,7 @@ public class ContentHeader extends FrameLayout {
         // a hidden view keeps the focus and would swallow the D-pad keys
         searchField.clearFocus();
         searchBox.setVisibility(View.GONE);
-        center.setVisibility(View.VISIBLE);
+        title.setVisibility(View.VISIBLE);
     }
 
     public void toggleSearch() {

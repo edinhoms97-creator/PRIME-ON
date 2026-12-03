@@ -32,35 +32,36 @@ import java.util.Locale;
  * a phone and on a TV.
  * <p>
  * The palette is strictly black, white and gray: every accent, badge, border, icon, focus
- * ring and selection uses one of the constants below. Artwork (posters, channel logos) is
- * content and keeps its own colours unless the user turns on the gray artwork option.
+ * ring and selection uses one of the constants below. Artwork (posters, channel logos,
+ * backdrops) is content and keeps its real colours.
  */
 public final class Ui {
 
     // ------------------------------------------------------------------ palette
-    public static final int BG = 0xFF000000;
-    public static final int BG_TOP = 0xFF000000;
-    public static final int PANEL = 0xFF000000;
-    public static final int PANEL_SOFT = 0xFF0E0E0E;
-    public static final int CARD = 0xFF161616;
-    /** Translucent gray card used over the smoky backdrop (channels, posters, settings). */
-    public static final int GLASS = 0xB81A1A1A;
-    public static final int FIELD = 0xFF1B1B1B;
-    public static final int LINE = 0xFF2E2E2E;
-    public static final int DIVIDER = 0xFF1E1E1E;
+    /** Near-black base of the TV screen and of every window. */
+    public static final int BG = 0xFF0B0C0E;
+    /** Base of the home screen below the hero. */
+    public static final int BG_HOME = 0xFF16181C;
+    /** Matte graphite of Filmes, Séries, Watch List and Novos & Recentes. */
+    public static final int BG_GRAPHITE = 0xFF24282B;
+    /** Category panel of Filmes / Séries. */
+    public static final int PANEL = 0xFF373A3E;
+    /** Top of the profile screen. */
+    public static final int BG_TOP = 0xFF0B0C0E;
+    /** Search fields (and the outline of dialogs and forms). */
+    public static final int FIELD = 0xFF2A2C30;
+    public static final int LINE = 0xFF3C3F44;
+    /** Light gray used by small glyphs. */
+    public static final int KEY = 0xFFD0D0D0;
+    /** Card background when there is no artwork yet. */
+    public static final int CARD = 0xFF1B1C1F;
+    /** Search fields. */
     public static final int TEXT = 0xFFFFFFFF;
-    public static final int TEXT_DIM = 0xFFB8B8B8;
-    public static final int TEXT_FAINT = 0xFF8C8C8C;
-    public static final int TEXT_INVERSE = 0xFF000000;
+    public static final int TEXT_DIM = 0xFFB9BDC3;
+    public static final int TEXT_FAINT = 0xFF878B92;
+    public static final int TEXT_INVERSE = 0xFF0B0C0E;
     /** Primary action / selection: white. */
     public static final int ACCENT = 0xFFFFFFFF;
-    public static final int ACCENT_DARK = 0xFFDADADA;
-    /** Rating badge: light gray with black text. */
-    public static final int BADGE = 0xFFE6E6E6;
-    public static final int BUTTON = 0xFF2B2B2B;
-    public static final int KEY = 0xFFD0D0D0;
-    public static final int DANGER = 0xFF9A9A9A;
-    public static final int OK = 0xFF6E6E6E;
 
     public static final Locale PT_BR = new Locale("pt", "BR");
 
@@ -117,7 +118,18 @@ public final class Ui {
         return t;
     }
 
-    /** Bold condensed label used by the title logo. */
+    /** Medium weight label (category rows of the panel). */
+    public static TextView medium(Context context, String text, float size, int color) {
+        TextView t = new TextView(context);
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize(size));
+        t.setTextColor(color);
+        t.setTypeface(Typeface.create("sans-serif-medium", Typeface.NORMAL));
+        t.setIncludeFontPadding(false);
+        return t;
+    }
+
+    /** Bold condensed label used by the PRIME ON logo. */
     public static TextView display(Context context, String text, float size, int color) {
         TextView t = new TextView(context);
         t.setText(text);
@@ -126,6 +138,17 @@ public final class Ui {
         t.setTypeface(Typeface.create("sans-serif-condensed", Typeface.BOLD));
         t.setIncludeFontPadding(false);
         t.setSingleLine(true);
+        return t;
+    }
+
+    /** Serif label used by the hero title. */
+    public static TextView serif(Context context, String text, float size, int color) {
+        TextView t = new TextView(context);
+        t.setText(text);
+        t.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize(size));
+        t.setTextColor(color);
+        t.setTypeface(Typeface.create("serif", Typeface.NORMAL));
+        t.setIncludeFontPadding(false);
         return t;
     }
 
@@ -143,11 +166,10 @@ public final class Ui {
         view.setText(text);
         view.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize(maxUnits));
         float width = view.getPaint().measureText(text);
-        float size = maxUnits;
         if (width > maxWidthPx && width > 0f) {
-            size = Math.max(minUnits, maxUnits * maxWidthPx / width);
+            float size = Math.max(minUnits, maxUnits * maxWidthPx / width);
+            view.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize(size));
         }
-        view.setTextSize(TypedValue.COMPLEX_UNIT_PX, textSize(size));
     }
 
     public static void ellipsize(TextView text, int maxLines) {
@@ -167,8 +189,9 @@ public final class Ui {
         return d;
     }
 
-    public static GradientDrawable gradient(GradientDrawable.Orientation orientation, int[] colors) {
-        return new GradientDrawable(orientation, colors);
+    /** White outline used by every focused element. */
+    public static GradientDrawable ring(float radius, float width) {
+        return shape(0x00000000, radius, Color.WHITE, width);
     }
 
     /** Background of a top bar item: soft gray fill and a white outline when focused. */
@@ -189,19 +212,20 @@ public final class Ui {
         return d;
     }
 
-    public static int darken(int color) {
-        float factor = 0.75f;
-        return Color.argb(Color.alpha(color),
-                Math.round(Color.red(color) * factor),
-                Math.round(Color.green(color) * factor),
-                Math.round(Color.blue(color) * factor));
-    }
-
     public static int withAlpha(int color, int alpha) {
         return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
     }
 
-    /** Round avatar background. */
+    /** Mixes two opaque colours (0 = {@code a}, 1 = {@code b}). */
+    public static int mix(int a, int b, float t) {
+        float k = Math.max(0f, Math.min(1f, t));
+        return Color.argb(0xFF,
+                Math.round(Color.red(a) + (Color.red(b) - Color.red(a)) * k),
+                Math.round(Color.green(a) + (Color.green(b) - Color.green(a)) * k),
+                Math.round(Color.blue(a) + (Color.blue(b) - Color.blue(a)) * k));
+    }
+
+    /** Round background. */
     public static GradientDrawable circle(int color) {
         GradientDrawable d = new GradientDrawable();
         d.setShape(GradientDrawable.OVAL);
@@ -223,8 +247,8 @@ public final class Ui {
     // ------------------------------------------------------------------ views
 
     /**
-     * Pill button of the hero (image 1): primary = white fill with black text; secondary =
-     * transparent with a white outline. The focused pill gets a white ring around it.
+     * Pill button of the hero: primary = white fill with black text; secondary = translucent
+     * dark fill with a soft outline. The focused pill gets a white ring around it.
      * The caller sets the height; the width wraps the content.
      */
     public static FrameLayout pill(Context context, String text, int icon, boolean primary,
@@ -263,18 +287,18 @@ public final class Ui {
         wrap.addView(inner, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         final View ring = new View(context);
-        ring.setBackground(shape(0x00000000, radius + 1.5f, Color.WHITE, 1.3f));
+        ring.setBackground(ring(radius + 1.5f, 1.3f));
         ring.setVisibility(View.GONE);
         wrap.addView(ring, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        final int fill = primary ? ACCENT : 0x00000000;
-        final int fillFocused = primary ? ACCENT : 0xFF3A3A3A;
-        final float outline = primary ? 0f : 0.8f;
-        inner.setBackground(shape(fill, radius, Color.WHITE, outline));
+        final int fill = primary ? ACCENT : 0x73000000;
+        final int fillFocused = primary ? ACCENT : 0xFF3A3D42;
+        final float outline = primary ? 0f : 0.5f;
+        inner.setBackground(shape(fill, radius, 0x40FFFFFF, outline));
         wrap.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             public void onFocusChange(View v, boolean hasFocus) {
                 ring.setVisibility(hasFocus ? View.VISIBLE : View.GONE);
-                inner.setBackground(shape(hasFocus ? fillFocused : fill, radius, Color.WHITE,
+                inner.setBackground(shape(hasFocus ? fillFocused : fill, radius, 0x40FFFFFF,
                         hasFocus ? 0f : outline));
                 if (extraFocus != null) {
                     extraFocus.onFocusChange(v, hasFocus);
@@ -311,14 +335,14 @@ public final class Ui {
         wrap.addView(label, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         final View ring = new View(context);
-        ring.setBackground(shape(0x00000000, 4.5f, Color.WHITE, 1.2f));
+        ring.setBackground(ring(4.5f, 1.2f));
         ring.setVisibility(View.GONE);
         wrap.addView(ring, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         wrap.setOnFocusChangeListener(new View.OnFocusChangeListener() {
             public void onFocusChange(View v, boolean hasFocus) {
                 ring.setVisibility(hasFocus ? View.VISIBLE : View.GONE);
-                label.setBackground(shape(hasFocus && !sel ? 0xFF2C2C2C : fill, 3, 0, 0));
+                label.setBackground(shape(hasFocus && !sel ? 0xFF2C2E32 : fill, 3, 0, 0));
             }
         });
         hover(wrap);
@@ -332,6 +356,27 @@ public final class Ui {
     public static FrameLayout button(Context context, String text, boolean primary,
                                      View.OnClickListener listener) {
         return pill(context, text, -1, primary, 4, listener);
+    }
+
+    /** Bare text button without focus ring: white text, slightly brighter when focused. */
+    public static TextView textButton(Context context, String text, float size,
+                                      View.OnClickListener listener) {
+        final TextView view = label(context, text, size, TEXT_DIM, false);
+        view.setPadding(px(4), px(2), px(4), px(2));
+        view.setBackground(navBackground());
+        view.setFocusable(true);
+        view.setFocusableInTouchMode(false);
+        view.setClickable(true);
+        view.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            public void onFocusChange(View v, boolean hasFocus) {
+                view.setTextColor(hasFocus ? TEXT : TEXT_DIM);
+            }
+        });
+        hover(view);
+        if (listener != null) {
+            view.setOnClickListener(listener);
+        }
+        return view;
     }
 
     public static LinearLayout.LayoutParams pillParams(float width, float height) {
@@ -401,8 +446,13 @@ public final class Ui {
         return new LinearLayout.LayoutParams(width, height, weight);
     }
 
-    public static void margins(ViewGroup.MarginLayoutParams p, float left, float top, float right, float bottom) {
-        p.setMargins(px(left), px(top), px(right), px(bottom));
+    /** Parses a "#RRGGBB" colour; returns {@code fallback} when the text is not a colour. */
+    public static int color(String hex, int fallback) {
+        try {
+            return Color.parseColor(hex);
+        } catch (Exception e) {
+            return fallback;
+        }
     }
 
     public static void immersive(Window window) {
@@ -418,14 +468,6 @@ public final class Ui {
                         | View.SYSTEM_UI_FLAG_IMMERSIVE_STICKY);
     }
 
-    public static int color(String hex, int fallback) {
-        try {
-            return Color.parseColor(hex);
-        } catch (Exception e) {
-            return fallback;
-        }
-    }
-
     /** Makes {@code view} D-pad focusable and toggles {@code border} when it gains focus. */
     public static void focusable(final View view, final View border) {
         focusable(view, border, null);
@@ -433,7 +475,7 @@ public final class Ui {
 
     /**
      * Same as {@link #focusable(View, View)} and also calls {@code extra} on every focus
-     * change (used by the home rows to preview the focused item in the hero).
+     * change.
      */
     public static void focusable(final View view, final View border,
                                  final View.OnFocusChangeListener extra) {

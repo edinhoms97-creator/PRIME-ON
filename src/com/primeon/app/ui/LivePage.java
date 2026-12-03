@@ -134,37 +134,49 @@ public class LivePage extends Page {
             if (player == null || mediaItem == null) {
                 return;
             }
-            player.clearMediaItems();
-            player.setMediaItem(mediaItem);
-            player.prepare();
-            player.setPlayWhenReady(!userPaused);
-            buffer.setVisibility(View.VISIBLE);
+            try {
+                player.clearMediaItems();
+                player.setMediaItem(mediaItem);
+                player.prepare();
+                player.setPlayWhenReady(!userPaused);
+                buffer.setVisibility(View.VISIBLE);
+            } catch (Throwable t) {
+                playerFailed(t);
+            }
         }
     };
 
     private final Player.Listener listener = new Player.Listener() {
         public void onPlayerError(PlaybackException error) {
-            if (Settings.autoReconnect(home) && reconnects < MAX_RECONNECTS) {
-                reconnects++;
-                buffer.setVisibility(View.VISIBLE);
-                handler.removeCallbacks(reconnect);
-                handler.postDelayed(reconnect, RECONNECT_MS);
-                return;
+            try {
+                if (Settings.autoReconnect(home) && reconnects < MAX_RECONNECTS) {
+                    reconnects++;
+                    buffer.setVisibility(View.VISIBLE);
+                    handler.removeCallbacks(reconnect);
+                    handler.postDelayed(reconnect, RECONNECT_MS);
+                    return;
+                }
+                showError("Não foi possível reproduzir este canal.");
+            } catch (Throwable t) {
+                playerFailed(t);
             }
-            showError("Não foi possível reproduzir este canal.");
         }
 
         public void onPlaybackStateChanged(int state) {
-            if (state == Player.STATE_BUFFERING) {
-                buffer.setVisibility(View.VISIBLE);
-            } else if (state == Player.STATE_READY) {
-                buffer.setVisibility(View.GONE);
-                errorBox.setVisibility(View.GONE);
-                reconnects = 0;
-            } else if (state == Player.STATE_ENDED) {
-                buffer.setVisibility(View.VISIBLE);
-                handler.removeCallbacks(reconnect);
-                handler.postDelayed(reconnect, RECONNECT_MS);
+            try {
+                if (state == Player.STATE_BUFFERING) {
+                    buffer.setVisibility(View.VISIBLE);
+                } else if (state == Player.STATE_READY) {
+                    buffer.setVisibility(View.GONE);
+                    errorBox.setVisibility(View.GONE);
+                    reconnects = 0;
+                } else if (state == Player.STATE_ENDED) {
+                    buffer.setVisibility(View.VISIBLE);
+                    handler.removeCallbacks(reconnect);
+                    handler.postDelayed(reconnect, RECONNECT_MS);
+                }
+            } catch (Throwable t) {
+                playerFailed(t);
             }
         }
 
@@ -181,6 +193,29 @@ public class LivePage extends Page {
         }
     };
 
+    /**
+     * The preview must never close the app: a failure of the player is logged and shown in
+     * the error box of the page, and the player is released.
+     */
+    private void playerFailed(Throwable error) {
+        try {
+            android.util.Log.e("PrimeOn", "live preview", error);
+        } catch (Throwable ignored) {
+            // logging must not fail
+        }
+        try {
+            releasePlayer();
+        } catch (Throwable ignored) {
+            // already released
+        }
+        try {
+            showError("Não foi possível reproduzir este canal. "
+                    + "Use o botão de tela cheia para tentar novamente.");
+        } catch (Throwable ignored) {
+            // the page is not on screen any more
+        }
+    }
+
     public LivePage(HomeActivity home, Stream channel, String categoryId) {
         super(home);
         this.current = channel;
@@ -188,7 +223,7 @@ public class LivePage extends Page {
 
         body = new FrameLayout(home);
         addView(body, new FrameLayout.LayoutParams(MATCH, MATCH));
-        body.addView(Backdrop.view(home), new FrameLayout.LayoutParams(MATCH, MATCH));
+        body.addView(Backdrop.view(home, Backdrop.KIND_DARK), new FrameLayout.LayoutParams(MATCH, MATCH));
 
         LinearLayout column = Ui.column(home);
         body.addView(column, new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -460,14 +495,22 @@ public class LivePage extends Page {
             initPlayer();
             startPlayback();
         } else if (!userPaused) {
-            player.play();
+            try {
+                player.play();
+            } catch (Throwable t) {
+                playerFailed(t);
+            }
         }
     }
 
     public void onHide() {
         handler.removeCallbacks(clock);
         if (player != null) {
-            player.pause();
+            try {
+                player.pause();
+            } catch (Throwable t) {
+                playerFailed(t);
+            }
         }
     }
 
@@ -492,22 +535,26 @@ public class LivePage extends Page {
     }
 
     private void initPlayer() {
-        DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
-                .setUserAgent(App.USER_AGENT)
-                .setAllowCrossProtocolRedirects(true)
-                .setConnectTimeoutMs(15000)
-                .setReadTimeoutMs(30000);
-        player = new ExoPlayer.Builder(home)
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(http))
-                .setHandleAudioBecomingNoisy(true)
-                .build();
-        player.addListener(listener);
-        playerView.setPlayer(player);
-        String audio = Settings.audioLanguage(home);
-        if (audio.length() > 0) {
-            player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
-                    .setPreferredAudioLanguage(audio)
-                    .build());
+        try {
+            DefaultHttpDataSource.Factory http = new DefaultHttpDataSource.Factory()
+                    .setUserAgent(App.USER_AGENT)
+                    .setAllowCrossProtocolRedirects(true)
+                    .setConnectTimeoutMs(15000)
+                    .setReadTimeoutMs(30000);
+            player = new ExoPlayer.Builder(home)
+                    .setMediaSourceFactory(new DefaultMediaSourceFactory(http))
+                    .setHandleAudioBecomingNoisy(true)
+                    .build();
+            player.addListener(listener);
+            playerView.setPlayer(player);
+            String audio = Settings.audioLanguage(home);
+            if (audio.length() > 0) {
+                player.setTrackSelectionParameters(player.getTrackSelectionParameters().buildUpon()
+                        .setPreferredAudioLanguage(audio)
+                        .build());
+            }
+        } catch (Throwable t) {
+            playerFailed(t);
         }
     }
 
@@ -515,8 +562,22 @@ public class LivePage extends Page {
         if (player == null) {
             return;
         }
-        player.removeListener(listener);
-        player.release();
+        try {
+            player.removeListener(listener);
+        } catch (Throwable ignored) {
+            // already released
+        }
+        try {
+            // detach the surface before releasing the player
+            playerView.setPlayer(null);
+        } catch (Throwable ignored) {
+            // the view is already gone
+        }
+        try {
+            player.release();
+        } catch (Throwable ignored) {
+            // already released
+        }
         player = null;
     }
 
@@ -862,20 +923,28 @@ public class LivePage extends Page {
         reconnects = 0;
         userPaused = false;
         handler.removeCallbacks(reconnect);
-        Media m = home.liveMedia(current);
-        MediaItem.Builder item = new MediaItem.Builder()
-                .setUri(m.url)
-                .setMediaId(m.type() + ":" + m.id);
-        if (m.mime != null && m.mime.length() > 0) {
-            item.setMimeType(m.mime);
+        try {
+            Media m = home.liveMedia(current);
+            if (m == null || m.url == null || m.url.length() == 0) {
+                showError("Este canal não tem um endereço de reprodução.");
+                return;
+            }
+            MediaItem.Builder item = new MediaItem.Builder()
+                    .setUri(m.url)
+                    .setMediaId(m.type() + ":" + m.id);
+            if (m.mime != null && m.mime.length() > 0) {
+                item.setMimeType(m.mime);
+            }
+            mediaItem = item.build();
+            player.setMediaItem(mediaItem);
+            player.prepare();
+            player.setPlayWhenReady(true);
+            buffer.setVisibility(View.VISIBLE);
+            errorBox.setVisibility(View.GONE);
+            History.record(home, profileId, m, 0, 0);
+        } catch (Throwable t) {
+            playerFailed(t);
         }
-        mediaItem = item.build();
-        player.setMediaItem(mediaItem);
-        player.prepare();
-        player.setPlayWhenReady(true);
-        buffer.setVisibility(View.VISIBLE);
-        errorBox.setVisibility(View.GONE);
-        History.record(home, profileId, m, 0, 0);
     }
 
     private void showError(String message) {
@@ -887,6 +956,12 @@ public class LivePage extends Page {
     private void retry() {
         errorBox.setVisibility(View.GONE);
         reconnects = 0;
+        if (player == null) {
+            // the preview was released after a failure: build it again
+            initPlayer();
+            startPlayback();
+            return;
+        }
         reconnect.run();
     }
 
@@ -894,12 +969,16 @@ public class LivePage extends Page {
         if (player == null) {
             return;
         }
-        if (player.isPlaying()) {
-            player.pause();
-            userPaused = true;
-        } else {
-            player.play();
-            userPaused = false;
+        try {
+            if (player.isPlaying()) {
+                player.pause();
+                userPaused = true;
+            } else {
+                player.play();
+                userPaused = false;
+            }
+        } catch (Throwable t) {
+            playerFailed(t);
         }
     }
 
@@ -908,15 +987,27 @@ public class LivePage extends Page {
         if (current == null || channels.isEmpty()) {
             return;
         }
-        List<Media> playlist = new ArrayList<Media>(channels.size());
-        int start = 0;
-        for (Stream s : channels) {
-            if (s.id == current.id) {
-                start = playlist.size();
+        try {
+            List<Media> playlist = new ArrayList<Media>(channels.size());
+            int start = 0;
+            for (Stream s : channels) {
+                if (s.id == current.id) {
+                    start = playlist.size();
+                }
+                Media m = home.liveMedia(s);
+                if (m != null) {
+                    playlist.add(m);
+                }
             }
-            playlist.add(home.liveMedia(s));
+            if (playlist.isEmpty()) {
+                toast("Nenhum canal desta lista pode ser reproduzido.");
+                return;
+            }
+            home.play(playlist, Math.min(start, playlist.size() - 1));
+        } catch (Throwable t) {
+            android.util.Log.e("PrimeOn", "open fullscreen", t);
+            toast("Não foi possível abrir o reprodutor.");
         }
-        home.play(playlist, start);
     }
 
     private void toggleWatchList() {

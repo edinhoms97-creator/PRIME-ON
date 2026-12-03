@@ -15,7 +15,6 @@ public final class Settings {
     public static final String KEY_SUB_LANG = "subtitle_lang";
     public static final String KEY_HIDE_ADULT = "hide_adult";
     public static final String KEY_AUTO_UPDATE = "auto_update";
-    public static final String KEY_GRAY_ART = "gray_art";
 
     public static final int ASPECT_FIT = 0;
     public static final int ASPECT_FILL = 1;
@@ -98,15 +97,6 @@ public final class Settings {
 
     public static void setAutoUpdate(Context context, boolean value) {
         prefs(context).edit().putBoolean(KEY_AUTO_UPDATE, value).apply();
-    }
-
-    /** Shows posters, logos and backdrops in black and white. */
-    public static boolean grayArt(Context context) {
-        return prefs(context).getBoolean(KEY_GRAY_ART, false);
-    }
-
-    public static void setGrayArt(Context context, boolean value) {
-        prefs(context).edit().putBoolean(KEY_GRAY_ART, value).apply();
     }
 
     public static int indexOf(String[] values, String value) {

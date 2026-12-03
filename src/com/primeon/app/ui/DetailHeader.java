@@ -35,44 +35,48 @@ public class DetailHeader extends LinearLayout {
     private final ImageView watchIcon;
     private final TextView watchLabel;
 
-    public DetailHeader(Context context, String imageUrl, final Listener listener) {
+    /**
+     * @param leftInset left inset of the block, the same as the grid below it (design units)
+     */
+    public DetailHeader(Context context, String imageUrl, final Listener listener,
+                        float leftInset) {
         super(context);
         setOrientation(LinearLayout.HORIZONTAL);
         setGravity(Gravity.TOP);
-        setPadding(Ui.px(8), Ui.px(3), Ui.px(7), Ui.px(6));
+        setPadding(Ui.px(leftInset), Ui.px(7), Ui.px(16.5f), Ui.px(8));
 
         FrameLayout posterBox = new FrameLayout(context);
-        posterBox.setBackground(Ui.shape(Ui.CARD, 3, 0, 0));
-        Ui.roundClip(posterBox, 3);
+        posterBox.setBackground(Ui.shape(Ui.CARD, 5, 0, 0));
+        Ui.roundClip(posterBox, 5);
         poster = new ImageView(context);
         poster.setScaleType(ImageView.ScaleType.CENTER_CROP);
         posterBox.addView(poster, new FrameLayout.LayoutParams(MATCH, MATCH));
-        addView(posterBox, Ui.lp(Ui.px(50), Ui.px(74)));
+        addView(posterBox, Ui.lp(Ui.px(62), Ui.px(90)));
         ImageLoader.load(poster, imageUrl);
 
         LinearLayout texts = Ui.column(context);
         LinearLayout.LayoutParams textsParams = Ui.lp(0, WRAP, 1f);
-        textsParams.leftMargin = Ui.px(9);
+        textsParams.leftMargin = Ui.px(10);
         addView(texts, textsParams);
 
-        title = Ui.label(context, "", 12f, Ui.TEXT, true);
+        title = Ui.label(context, "", 13f, Ui.TEXT, true);
         Ui.ellipsize(title, 1);
         texts.addView(title, Ui.lp(MATCH, WRAP));
 
-        meta = Ui.label(context, "", 7.4f, Ui.TEXT_DIM, false);
+        meta = Ui.label(context, "", 7.6f, Ui.TEXT_DIM, false);
         Ui.ellipsize(meta, 1);
         LinearLayout.LayoutParams metaParams = Ui.lp(MATCH, WRAP);
         metaParams.topMargin = Ui.px(2.5f);
         texts.addView(meta, metaParams);
 
-        plot = Ui.label(context, "", 7.6f, Ui.TEXT_DIM, false);
+        plot = Ui.label(context, "", 7.8f, Ui.TEXT_DIM, false);
         plot.setLineSpacing(0f, 1.08f);
-        Ui.ellipsize(plot, 3);
+        Ui.ellipsize(plot, 4);
         LinearLayout.LayoutParams plotParams = Ui.lp(MATCH, WRAP);
         plotParams.topMargin = Ui.px(3);
         texts.addView(plot, plotParams);
 
-        credits = Ui.label(context, "", 6.8f, Ui.TEXT_FAINT, false);
+        credits = Ui.label(context, "", 7f, Ui.TEXT_FAINT, false);
         Ui.ellipsize(credits, 1);
         LinearLayout.LayoutParams creditsParams = Ui.lp(MATCH, WRAP);
         creditsParams.topMargin = Ui.px(2);
@@ -83,7 +87,7 @@ public class DetailHeader extends LinearLayout {
         buttonsParams.topMargin = Ui.px(5);
         texts.addView(buttons, buttonsParams);
 
-        FrameLayout play = Ui.pill(context, "Assistir", IconDrawable.PLAY, true, 9,
+        FrameLayout play = Ui.pill(context, "Assistir", IconDrawable.PLAY, true, 4,
                 new View.OnClickListener() {
                     public void onClick(View v) {
                         if (listener != null) {
@@ -95,7 +99,7 @@ public class DetailHeader extends LinearLayout {
         playParams.rightMargin = Ui.px(6);
         buttons.addView(play, playParams);
 
-        FrameLayout watch = Ui.pill(context, "Watch List", IconDrawable.BOOKMARK, false, 9,
+        FrameLayout watch = Ui.pill(context, "Watch List", IconDrawable.BOOKMARK, false, 4,
                 new View.OnClickListener() {
                     public void onClick(View v) {
                         if (listener != null) {

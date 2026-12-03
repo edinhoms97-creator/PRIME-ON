@@ -5,12 +5,16 @@ public class MovieInfo {
 
     public String name = "";
     public String cover = "";
+    /** Landscape picture of the movie (first entry of "backdrop_path"), or empty. */
+    public String backdrop = "";
     public String plot = "";
     public String cast = "";
     public String director = "";
     public String genre = "";
     public String year = "";
     public String rating = "";
+    /** Age classification sent by the server ("16+"), when it provides one. */
+    public String age = "";
     public String country = "";
     /** Duration as sent by the server ("01:58:00" or "118 min"); may be empty. */
     public String duration = "";

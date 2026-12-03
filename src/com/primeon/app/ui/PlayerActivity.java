@@ -1,7 +1,9 @@
 package com.primeon.app.ui;
 
 import android.app.Activity;
+import android.content.Context;
 import android.content.Intent;
+import android.util.Log;
 import android.graphics.Color;
 import android.graphics.drawable.Drawable;
 import android.graphics.drawable.GradientDrawable;
@@ -43,6 +45,14 @@ import com.primeon.app.model.History;
 import com.primeon.app.model.Media;
 import com.primeon.app.model.Settings;
 
+import org.json.JSONArray;
+import org.json.JSONObject;
+
+import java.io.BufferedReader;
+import java.io.File;
+import java.io.FileInputStream;
+import java.io.FileOutputStream;
+import java.io.InputStreamReader;
 import java.util.ArrayList;
 import java.util.List;
 import java.util.Locale;
@@ -54,6 +64,12 @@ import java.util.Locale;
  * seek 10 s, the progress bar can be dragged by touch, the position is saved and resumed.
  * MENU (or a long press on OK, or the on-screen buttons) opens the options panel with audio
  * tracks, subtitles, quality / bitrate limit and the aspect modes Fit, Fill, Zoom, 16:9, 4:3.
+ * <p>
+ * Nothing in this screen may close the app: the playlist is kept in memory and in a file (so
+ * it survives a process restart), every call to the player is checked against its state and
+ * every callback, key and lifecycle method is guarded. A stream, network or decoder failure
+ * shows a message with "Tentar novamente", "Próximo canal" and "Voltar"; an unexpected
+ * failure is logged and shown the same way instead of crashing.
  */
 public class PlayerActivity extends BaseActivity {
 
@@ -70,6 +86,10 @@ public class PlayerActivity extends BaseActivity {
     private static final long BUFFER_TIMEOUT_MS = 25000L;
     private static final long STALL_TIMEOUT_MS = 15000L;
     private static final int MAX_RECONNECTS = 4;
+    /** Upper bound of the playlist written to the cache (keeps the file small). */
+    private static final int MAX_SAVED = 3000;
+    private static final String PLAYLIST_FILE = "player_playlist.json";
+    private static final String TAG = "PrimeOn";
 
     private static final int[] BITRATES = {-1, 2000000, 4000000, 8000000, 16000000};
     private static final String[] BITRATE_NAMES = {
@@ -142,56 +162,83 @@ public class PlayerActivity extends BaseActivity {
     private TextView errorText;
     private FrameLayout retryButton;
     private FrameLayout nextChannelButton;
+    private FrameLayout backButton;
+    /** Position a movie or episode was resumed from; cleared once it has been checked. */
+    private long resumeStart;
 
     private final Player.Listener listener = new Player.Listener() {
         public void onPlayerError(PlaybackException error) {
-            handleError(error);
+            try {
+                handleError(error);
+            } catch (Throwable t) {
+                recover(t);
+            }
         }
 
         public void onPlaybackStateChanged(int state) {
-            if (state == Player.STATE_BUFFERING) {
-                if (bufferingSince == 0) {
-                    bufferingSince = System.currentTimeMillis();
+            try {
+                if (state == Player.STATE_BUFFERING) {
+                    if (bufferingSince == 0) {
+                        bufferingSince = System.currentTimeMillis();
+                    }
+                    showBuffer("Carregando…");
+                } else if (state == Player.STATE_READY) {
+                    bufferingSince = 0;
+                    reconnects = 0;
+                    reconnecting = false;
+                    hideBuffer();
+                    lastPlayingAt = System.currentTimeMillis();
+                    dropStaleResume();
+                    applyAspect();
+                } else if (state == Player.STATE_ENDED) {
+                    bufferingSince = 0;
+                    hideBuffer();
+                    if (isLive) {
+                        scheduleReconnect("A transmissão terminou. Reconectando…");
+                    } else {
+                        ended = true;
+                        userPaused = true;
+                        if (current != null) {
+                            History.remove(PlayerActivity.this, profileId, current.type(),
+                                    current.id);
+                        }
+                        showControls();
+                        updatePlayIcon();
+                    }
                 }
-                showBuffer("Carregando…");
-            } else if (state == Player.STATE_READY) {
-                bufferingSince = 0;
-                reconnects = 0;
-                reconnecting = false;
-                hideBuffer();
-                lastPlayingAt = System.currentTimeMillis();
-                applyAspect();
-            } else if (state == Player.STATE_ENDED) {
-                bufferingSince = 0;
-                hideBuffer();
-                if (isLive) {
-                    scheduleReconnect("A transmissão terminou. Reconectando…");
-                } else {
-                    ended = true;
-                    userPaused = true;
-                    History.remove(PlayerActivity.this, profileId, current.type(), current.id);
-                    showControls();
-                    updatePlayIcon();
-                }
+            } catch (Throwable t) {
+                recover(t);
             }
         }
 
         public void onIsPlayingChanged(boolean playing) {
-            if (playing) {
-                lastPlayingAt = System.currentTimeMillis();
+            try {
+                if (playing) {
+                    lastPlayingAt = System.currentTimeMillis();
+                }
+                updatePlayIcon();
+            } catch (Throwable t) {
+                recover(t);
             }
-            updatePlayIcon();
         }
 
         public void onTracksChanged(Tracks newTracks) {
-            tracks = newTracks;
-            if (optionsOpen) {
-                rebuildOptions();
+            try {
+                tracks = newTracks;
+                if (optionsOpen) {
+                    rebuildOptions();
+                }
+            } catch (Throwable t) {
+                recover(t);
             }
         }
 
         public void onVideoSizeChanged(VideoSize videoSize) {
-            applyAspect();
+            try {
+                applyAspect();
+            } catch (Throwable t) {
+                recover(t);
+            }
         }
 
         public void onPlayerErrorChanged(PlaybackException error) {
@@ -200,7 +247,11 @@ public class PlayerActivity extends BaseActivity {
 
     private final Runnable reconnectRunnable = new Runnable() {
         public void run() {
-            reconnect();
+            try {
+                reconnect();
+            } catch (Throwable t) {
+                recover(t);
+            }
         }
     };
 
@@ -210,29 +261,34 @@ public class PlayerActivity extends BaseActivity {
             if (player == null) {
                 return;
             }
-            long now = System.currentTimeMillis();
-            boolean error = errorBox.getVisibility() == View.VISIBLE;
-            refreshControls();
-            if (now > infoUntil) {
-                infoView.setVisibility(View.GONE);
-            }
-            if (!isLive && !dragging) {
-                updateProgress();
-            }
-            if (now - lastSave > 5000L) {
-                lastSave = now;
-                saveProgress();
-            }
-            if (error || optionsOpen) {
-                return;
-            }
-            int state = player.getPlaybackState();
-            if (state == Player.STATE_BUFFERING && bufferingSince > 0
-                    && now - bufferingSince > BUFFER_TIMEOUT_MS) {
-                scheduleReconnect("A conexão travou. Reconectando…");
-            } else if (state == Player.STATE_READY && player.getPlayWhenReady()
-                    && !player.isPlaying() && !userPaused && now - lastPlayingAt > STALL_TIMEOUT_MS) {
-                scheduleReconnect("A reprodução parou. Reconectando…");
+            try {
+                long now = System.currentTimeMillis();
+                boolean error = errorBox.getVisibility() == View.VISIBLE;
+                refreshControls();
+                if (now > infoUntil) {
+                    infoView.setVisibility(View.GONE);
+                }
+                if (!isLive && !dragging) {
+                    updateProgress();
+                }
+                if (now - lastSave > 5000L) {
+                    lastSave = now;
+                    saveProgress();
+                }
+                if (error || optionsOpen) {
+                    return;
+                }
+                int state = player.getPlaybackState();
+                if (state == Player.STATE_BUFFERING && bufferingSince > 0
+                        && now - bufferingSince > BUFFER_TIMEOUT_MS) {
+                    scheduleReconnect("A conexão travou. Reconectando…");
+                } else if (state == Player.STATE_READY && player.getPlayWhenReady()
+                        && !player.isPlaying() && !userPaused
+                        && now - lastPlayingAt > STALL_TIMEOUT_MS) {
+                    scheduleReconnect("A reprodução parou. Reconectando…");
+                }
+            } catch (Throwable t) {
+                recover(t);
             }
         }
     };
@@ -240,44 +296,245 @@ public class PlayerActivity extends BaseActivity {
     /** Opens the player with a playlist; the list is passed in memory, not through the Intent. */
     public static void start(Activity from, List<Media> playlist, int startIndex, String profile) {
         pendingPlaylist = playlist;
+        savePlaylist(from, playlist);
         Intent intent = new Intent(from, PlayerActivity.class);
         intent.putExtra(EXTRA_INDEX, startIndex);
         intent.putExtra(EXTRA_PROFILE, profile);
-        from.startActivity(intent);
+        try {
+            from.startActivity(intent);
+        } catch (Throwable t) {
+            pendingPlaylist = null;
+            Log.e(TAG, "start", t);
+            if (from instanceof BaseActivity) {
+                ((BaseActivity) from).toast("Não foi possível abrir o reprodutor.");
+            }
+        }
+    }
+
+    /**
+     * The playlist is also written to the cache, so the player can be rebuilt after the
+     * process was restarted by the system (the Intent cannot carry thousands of channels).
+     */
+    private static void savePlaylist(Context context, List<Media> playlist) {
+        try {
+            if (playlist == null || context == null) {
+                return;
+            }
+            JSONArray array = new JSONArray();
+            int count = Math.min(playlist.size(), MAX_SAVED);
+            for (int i = 0; i < count; i++) {
+                Media m = playlist.get(i);
+                if (m == null) {
+                    continue;
+                }
+                JSONObject o = new JSONObject();
+                o.put("k", m.kind);
+                o.put("i", m.id);
+                o.put("p", m.parentId);
+                o.put("t", m.title == null ? "" : m.title);
+                o.put("s", m.subtitle == null ? "" : m.subtitle);
+                o.put("u", m.url == null ? "" : m.url);
+                o.put("m", m.mime == null ? "" : m.mime);
+                o.put("g", m.image == null ? "" : m.image);
+                array.put(o);
+            }
+            FileOutputStream out = new FileOutputStream(new File(context.getCacheDir(),
+                    PLAYLIST_FILE));
+            try {
+                out.write(array.toString().getBytes("UTF-8"));
+            } finally {
+                out.close();
+            }
+        } catch (Throwable t) {
+            // the in-memory copy is enough for this session
+            Log.w(TAG, "playlist not saved: " + t);
+        }
+    }
+
+    private static List<Media> readPlaylist(Context context) {
+        try {
+            File file = new File(context.getCacheDir(), PLAYLIST_FILE);
+            if (!file.exists()) {
+                return null;
+            }
+            StringBuilder sb = new StringBuilder();
+            BufferedReader reader = new BufferedReader(
+                    new InputStreamReader(new FileInputStream(file), "UTF-8"));
+            try {
+                String line;
+                while ((line = reader.readLine()) != null) {
+                    sb.append(line);
+                }
+            } finally {
+                reader.close();
+            }
+            JSONArray array = new JSONArray(sb.toString());
+            List<Media> list = new ArrayList<Media>(array.length());
+            for (int i = 0; i < array.length(); i++) {
+                JSONObject o = array.optJSONObject(i);
+                if (o == null) {
+                    continue;
+                }
+                Media m = new Media();
+                m.kind = o.optInt("k");
+                m.id = o.optInt("i");
+                m.parentId = o.optInt("p");
+                m.title = o.optString("t", "");
+                m.subtitle = o.optString("s", "");
+                m.url = o.optString("u", "");
+                m.mime = o.optString("m", "");
+                if (m.mime.length() == 0) {
+                    m.mime = null;
+                }
+                m.image = o.optString("g", "");
+                list.add(m);
+            }
+            return list.isEmpty() ? null : list;
+        } catch (Throwable t) {
+            Log.w(TAG, "playlist not restored: " + t);
+            return null;
+        }
     }
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
-        Ui.init(this);
+        try {
+            Ui.init(this);
 
-        List<Media> playlist = pendingPlaylist;
-        pendingPlaylist = null;
-        index = getIntent().getIntExtra(EXTRA_INDEX, 0);
-        profileId = getIntent().getStringExtra(EXTRA_PROFILE);
-        profileId = profileId == null ? "" : profileId;
-        if (playlist == null || playlist.isEmpty()) {
+            List<Media> playlist = pendingPlaylist;
+            pendingPlaylist = null;
+            index = getIntent().getIntExtra(EXTRA_INDEX, 0);
+            profileId = getIntent().getStringExtra(EXTRA_PROFILE);
+            profileId = profileId == null ? "" : profileId;
+            boolean restored = false;
+            if (playlist == null || playlist.isEmpty()) {
+                // the process was restarted: the list comes back from the file
+                playlist = readPlaylist(this);
+                restored = playlist != null;
+            }
+
+            setupContent(buildUi());
+            root.post(new Runnable() {
+                public void run() {
+                    try {
+                        applyAspect();
+                    } catch (Throwable t) {
+                        recover(t);
+                    }
+                }
+            });
+            getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
+
+            if (playlist == null || playlist.isEmpty()) {
+                // nothing to play: explain it instead of closing the screen
+                showError("Não foi possível recuperar a lista de reprodução. "
+                        + "Volte e abra o item novamente.");
+                retryButton.setVisibility(View.GONE);
+                nextChannelButton.setVisibility(View.GONE);
+                backButton.requestFocus();
+                return;
+            }
+            items.addAll(playlist);
+            if (index < 0 || index >= items.size()) {
+                index = 0;
+            }
+            watchList = new WatchList(this, profileId);
+            aspectMode = Settings.aspect(this);
+
+            initPlayer();
+            load();
+            handler.post(tick);
+            if (restored) {
+                info("Lista de reprodução restaurada.");
+            }
+        } catch (Throwable t) {
+            fail(t);
+        }
+    }
+
+    // ------------------------------------------------------------------ safety
+
+    /** Runs {@code action}; a failure is contained and shown in the error panel. */
+    private void safe(Runnable action) {
+        try {
+            action.run();
+        } catch (Throwable t) {
+            recover(t);
+        }
+    }
+
+    /** A failure inside the player: log it and show the friendly panel (never crash). */
+    private void recover(Throwable error) {
+        try {
+            Log.e(TAG, "player", error);
+        } catch (Throwable ignored) {
+            // logging must not fail either
+        }
+        if (errorBox != null && errorBox.getVisibility() != View.VISIBLE) {
+            try {
+                showError("Ocorreu um erro inesperado no reprodutor. "
+                        + "Tente novamente ou volte.");
+            } catch (Throwable ignored) {
+                // the panel could not be shown: the screen stays as it is
+            }
+        }
+    }
+
+    /** A failure while the screen was being built: free the player and explain it. */
+    private void fail(Throwable error) {
+        try {
+            Log.e(TAG, "player start", error);
+            if (player != null) {
+                try {
+                    player.release();
+                } catch (Throwable ignored) {
+                    // already released
+                }
+                player = null;
+            }
+        } catch (Throwable ignored) {
+            // nothing else to do
+        }
+        if (errorBox != null) {
+            try {
+                showError("Ocorreu um erro inesperado ao abrir o reprodutor.");
+                retryButton.setVisibility(View.GONE);
+                nextChannelButton.setVisibility(View.GONE);
+                backButton.requestFocus();
+            } catch (Throwable ignored) {
+                finish();
+            }
+        } else {
+            try {
+                toast("Não foi possível abrir o reprodutor.");
+            } catch (Throwable ignored) {
+                // no window yet
+            }
             finish();
+        }
+    }
+
+    /** True when the player has a media item and can report position and duration. */
+    private boolean ready() {
+        return player != null && player.getPlaybackState() != Player.STATE_IDLE;
+    }
+
+    /**
+     * A saved position that is past the end of the file (the file changed, or the position
+     * belongs to another item) would end the playback at once: start over instead.
+     */
+    private void dropStaleResume() {
+        long start = resumeStart;
+        resumeStart = 0;
+        if (start <= 0 || player == null || isLive) {
             return;
         }
-        items.addAll(playlist);
-        if (index < 0 || index >= items.size()) {
-            index = 0;
+        long duration = player.getDuration();
+        if (duration > 0 && start >= duration - 10000L) {
+            player.seekTo(0);
+            info("A posição salva não existe mais. Recomeçando.");
         }
-        watchList = new WatchList(this, profileId);
-        aspectMode = Settings.aspect(this);
-
-        setupContent(buildUi());
-        root.post(new Runnable() {
-            public void run() {
-                applyAspect();
-            }
-        });
-        getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
-
-        initPlayer();
-        load();
-        handler.post(tick);
     }
 
     // ------------------------------------------------------------------ UI
@@ -299,11 +556,15 @@ public class PlayerActivity extends BaseActivity {
         touchLayer = new View(this);
         touchLayer.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                if (optionsOpen) {
-                    closeOptions();
-                } else {
-                    toggleControls();
-                }
+                safe(new Runnable() {
+                    public void run() {
+                        if (optionsOpen) {
+                            closeOptions();
+                        } else {
+                            toggleControls();
+                        }
+                    }
+                });
             }
         });
         frame.addView(touchLayer, new FrameLayout.LayoutParams(MATCH, MATCH));
@@ -368,29 +629,43 @@ public class PlayerActivity extends BaseActivity {
         thumb.setSize(Ui.px(9), Ui.px(9));
         seekBar.setThumb(thumb);
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
-            public void onProgressChanged(SeekBar bar, int progress, boolean fromUser) {
-                if (fromUser && player != null) {
-                    long duration = player.getDuration();
-                    if (duration > 0) {
-                        positionView.setText(formatTime(duration * progress / 1000L));
-                    }
+            public void onProgressChanged(SeekBar bar, final int progress, boolean fromUser) {
+                if (!fromUser || !ready()) {
+                    return;
                 }
+                safe(new Runnable() {
+                    public void run() {
+                        long duration = player.getDuration();
+                        if (duration > 0) {
+                            positionView.setText(formatTime(duration * progress / 1000L));
+                        }
+                    }
+                });
             }
 
             public void onStartTrackingTouch(SeekBar bar) {
                 dragging = true;
-                showControls();
+                safe(new Runnable() {
+                    public void run() {
+                        showControls();
+                    }
+                });
             }
 
             public void onStopTrackingTouch(SeekBar bar) {
                 dragging = false;
-                if (player != null) {
-                    long duration = player.getDuration();
-                    if (duration > 0) {
-                        player.seekTo(duration * bar.getProgress() / 1000L);
+                final int progress = bar.getProgress();
+                safe(new Runnable() {
+                    public void run() {
+                        if (ready()) {
+                            long duration = player.getDuration();
+                            if (duration > 0) {
+                                player.seekTo(duration * progress / 1000L);
+                            }
+                        }
+                        showControls();
                     }
-                }
-                showControls();
+                });
             }
         });
         timeRow.addView(seekBar, Ui.lp(0, Ui.px(14), 1f));
@@ -416,14 +691,22 @@ public class PlayerActivity extends BaseActivity {
         LinearLayout buttons = Ui.row(this);
         LinearLayout prev = controlButton(IconDrawable.PREV, null, new View.OnClickListener() {
             public void onClick(View v) {
-                onPrev();
+                safe(new Runnable() {
+                    public void run() {
+                        onPrev();
+                    }
+                });
             }
         });
         prevIcon = (ImageView) prev.getChildAt(0);
         buttons.addView(prev, Ui.lp(WRAP, Ui.px(30)));
         LinearLayout play = controlButton(IconDrawable.PLAY, null, new View.OnClickListener() {
             public void onClick(View v) {
-                togglePlay();
+                safe(new Runnable() {
+                    public void run() {
+                        togglePlay();
+                    }
+                });
             }
         });
         playIcon = (ImageView) play.getChildAt(0);
@@ -432,7 +715,11 @@ public class PlayerActivity extends BaseActivity {
         buttons.addView(play, playParams);
         LinearLayout next = controlButton(IconDrawable.NEXT, null, new View.OnClickListener() {
             public void onClick(View v) {
-                onNext();
+                safe(new Runnable() {
+                    public void run() {
+                        onNext();
+                    }
+                });
             }
         });
         nextIcon = (ImageView) next.getChildAt(0);
@@ -447,7 +734,11 @@ public class PlayerActivity extends BaseActivity {
         LinearLayout fav = controlButton(IconDrawable.BOOKMARK, "WATCH LIST",
                 new View.OnClickListener() {
                     public void onClick(View v) {
-                        toggleWatchList();
+                        safe(new Runnable() {
+                            public void run() {
+                                toggleWatchList();
+                            }
+                        });
                     }
                 });
         favIcon = (ImageView) fav.getChildAt(0);
@@ -480,6 +771,7 @@ public class PlayerActivity extends BaseActivity {
         // options panel (right side)
         optionsPanel = Ui.column(this);
         optionsPanel.setBackgroundColor(0xF20A0A0A);
+        optionsPanel.setFocusable(true);
         optionsPanel.setPadding(Ui.px(12), Ui.px(12), Ui.px(12), Ui.px(10));
         optionsPanel.setVisibility(View.GONE);
         TextView optionsTitle = Ui.caps(this, "Opções", 10f, Ui.TEXT_DIM, true, 0.12f);
@@ -518,7 +810,11 @@ public class PlayerActivity extends BaseActivity {
         errorBox.addView(errorButtons, errorButtonsParams);
         retryButton = Ui.button(this, "TENTAR NOVAMENTE", true, new View.OnClickListener() {
             public void onClick(View v) {
-                retry();
+                safe(new Runnable() {
+                    public void run() {
+                        retry();
+                    }
+                });
             }
         });
         LinearLayout.LayoutParams retryParams = Ui.lp(WRAP, WRAP);
@@ -526,19 +822,24 @@ public class PlayerActivity extends BaseActivity {
         errorButtons.addView(retryButton, retryParams);
         nextChannelButton = Ui.button(this, "PRÓXIMO CANAL", false, new View.OnClickListener() {
             public void onClick(View v) {
-                errorBox.setVisibility(View.GONE);
-                dropFocus();
-                switchChannel(1);
+                safe(new Runnable() {
+                    public void run() {
+                        errorBox.setVisibility(View.GONE);
+                        dropFocus();
+                        switchChannel(1);
+                    }
+                });
             }
         });
         LinearLayout.LayoutParams nextChannelParams = Ui.lp(WRAP, WRAP);
         nextChannelParams.rightMargin = Ui.px(8);
         errorButtons.addView(nextChannelButton, nextChannelParams);
-        errorButtons.addView(Ui.button(this, "VOLTAR", false, new View.OnClickListener() {
+        backButton = Ui.button(this, "VOLTAR", false, new View.OnClickListener() {
             public void onClick(View v) {
                 finish();
             }
-        }), Ui.lp(WRAP, WRAP));
+        });
+        errorButtons.addView(backButton, Ui.lp(WRAP, WRAP));
         FrameLayout.LayoutParams errorParams = new FrameLayout.LayoutParams(Ui.px(400), WRAP);
         errorParams.gravity = Gravity.CENTER;
         frame.addView(errorBox, errorParams);
@@ -549,7 +850,11 @@ public class PlayerActivity extends BaseActivity {
     private View.OnClickListener optionClick(final int section) {
         return new View.OnClickListener() {
             public void onClick(View v) {
-                openOptions(section);
+                safe(new Runnable() {
+                    public void run() {
+                        openOptions(section);
+                    }
+                });
             }
         };
     }
@@ -608,6 +913,10 @@ public class PlayerActivity extends BaseActivity {
     }
 
     private void load() {
+        if (items.isEmpty()) {
+            showError("A lista de reprodução está vazia.");
+            return;
+        }
         Media m = items.get(index);
         current = m;
         isLive = m.isLive();
@@ -618,13 +927,15 @@ public class PlayerActivity extends BaseActivity {
         videoAuto = true;
         maxBitrate = -1;
         tracks = null;
+        mediaItem = null;
+        resumeStart = 0;
         handler.removeCallbacks(reconnectRunnable);
         long now = System.currentTimeMillis();
         bufferingSince = now;
         lastPlayingAt = now;
 
-        titleView.setText(m.title);
-        subtitleView.setText(m.subtitle);
+        titleView.setText(m.title == null ? "" : m.title);
+        subtitleView.setText(m.subtitle == null ? "" : m.subtitle);
         liveBadge.setVisibility(isLive ? View.VISIBLE : View.GONE);
         timeRow.setVisibility(isLive ? View.GONE : View.VISIBLE);
         liveRow.setVisibility(isLive ? View.VISIBLE : View.GONE);
@@ -633,6 +944,17 @@ public class PlayerActivity extends BaseActivity {
                 Color.WHITE, Ui.px(1.8f)));
         nextIcon.setImageDrawable(new IconDrawable(isLive ? IconDrawable.NEXT : IconDrawable.FORWARD,
                 Color.WHITE, Ui.px(1.8f)));
+        if (!isLive) {
+            positionView.setText("0:00");
+            durationView.setText("0:00");
+            seekBar.setProgress(0);
+        }
+
+        errorBox.setVisibility(View.GONE);
+        if (m.url == null || m.url.length() == 0) {
+            showError("Este item não tem um endereço de reprodução.");
+            return;
+        }
 
         MediaItem.Builder item = new MediaItem.Builder()
                 .setUri(m.url)
@@ -644,8 +966,9 @@ public class PlayerActivity extends BaseActivity {
 
         long start = 0;
         if (!isLive && Settings.resume(this)) {
-            start = History.position(this, profileId, m.type(), m.id);
+            start = Math.max(0, History.position(this, profileId, m.type(), m.id));
             if (start > 0) {
+                resumeStart = start;
                 info("Retomando de " + formatTime(start));
             }
         }
@@ -658,7 +981,6 @@ public class PlayerActivity extends BaseActivity {
         player.setPlayWhenReady(true);
         player.prepare();
 
-        errorBox.setVisibility(View.GONE);
         showBuffer("Carregando…");
         showControls();
         updatePlayIcon();
@@ -670,10 +992,13 @@ public class PlayerActivity extends BaseActivity {
     }
 
     private void reconnect() {
-        if (player == null || current == null) {
+        if (player == null || current == null || mediaItem == null) {
             return;
         }
-        long position = Math.max(0, player.getCurrentPosition());
+        long position = 0;
+        if (!isLive) {
+            position = Math.max(0, player.getCurrentPosition());
+        }
         reconnecting = false;
         player.clearMediaItems();
         if (isLive) {
@@ -705,6 +1030,10 @@ public class PlayerActivity extends BaseActivity {
 
     private void handleError(PlaybackException error) {
         bufferingSince = 0;
+        if (error == null) {
+            showError("Erro ao reproduzir.");
+            return;
+        }
         int code = error.errorCode;
         boolean network = code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
                 || code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
@@ -730,7 +1059,7 @@ public class PlayerActivity extends BaseActivity {
             return "Falha de conexão com o servidor. Verifique a internet e tente novamente.";
         }
         if (code == PlaybackException.ERROR_CODE_IO_BAD_HTTP_STATUS) {
-            return "O servidor recusou o conteúdo. Verifique se a assinatura está ativa.";
+            return "O servidor recusou o conteúdo. Tente novamente em instantes.";
         }
         if (code == PlaybackException.ERROR_CODE_IO_FILE_NOT_FOUND) {
             return "Conteúdo não encontrado no servidor.";
@@ -757,10 +1086,17 @@ public class PlayerActivity extends BaseActivity {
         errorBox.setVisibility(View.VISIBLE);
         nextChannelButton.setVisibility(items.size() > 1 ? View.VISIBLE : View.GONE);
         refreshControls();
-        retryButton.requestFocus();
+        View target = retryButton.getVisibility() == View.VISIBLE ? retryButton : backButton;
+        if (target != null) {
+            target.requestFocus();
+        }
     }
 
     private void retry() {
+        if (player == null || current == null || mediaItem == null) {
+            showError("Não há nada para reproduzir. Volte e escolha outro item.");
+            return;
+        }
         errorBox.setVisibility(View.GONE);
         dropFocus();
         reconnects = 0;
@@ -802,7 +1138,7 @@ public class PlayerActivity extends BaseActivity {
     }
 
     private void seekBy(long delta) {
-        if (player == null || isLive) {
+        if (!ready() || isLive) {
             return;
         }
         long duration = player.getDuration();
@@ -835,6 +1171,9 @@ public class PlayerActivity extends BaseActivity {
     }
 
     private void switchChannel(int delta) {
+        if (items.isEmpty()) {
+            return;
+        }
         if (items.size() <= 1) {
             info("Lista com um único item.");
             return;
@@ -846,7 +1185,7 @@ public class PlayerActivity extends BaseActivity {
     }
 
     private void saveProgress() {
-        if (current == null || player == null || isLive || !Settings.resume(this)) {
+        if (current == null || !ready() || isLive || !Settings.resume(this)) {
             return;
         }
         if (ended) {
@@ -883,12 +1222,20 @@ public class PlayerActivity extends BaseActivity {
     }
 
     private void updatePlayIcon() {
-        boolean playing = player != null && player.isPlaying();
+        boolean playing = false;
+        try {
+            playing = player != null && player.isPlaying();
+        } catch (Throwable ignored) {
+            // keep the previous icon
+        }
         playIcon.setImageDrawable(new IconDrawable(playing ? IconDrawable.PAUSE : IconDrawable.PLAY,
                 Color.WHITE, 0));
     }
 
     private void updateProgress() {
+        if (!ready()) {
+            return;
+        }
         long position = player.getCurrentPosition();
         long duration = player.getDuration();
         positionView.setText(formatTime(position));
@@ -973,6 +1320,14 @@ public class PlayerActivity extends BaseActivity {
         if (playerView == null) {
             return;
         }
+        try {
+            applyAspectNow();
+        } catch (Throwable t) {
+            recover(t);
+        }
+    }
+
+    private void applyAspectNow() {
         // the app area is the 16:9 box of BaseActivity, not necessarily the whole window
         int screenW = root != null && root.getWidth() > 0 ? root.getWidth()
                 : getResources().getDisplayMetrics().widthPixels;
@@ -1023,6 +1378,7 @@ public class PlayerActivity extends BaseActivity {
     }
 
     private void focusSection(int section) {
+        View fallback = null;
         for (int i = 0; i < optionsList.getChildCount(); i++) {
             View child = optionsList.getChildAt(i);
             Object tag = child.getTag();
@@ -1030,6 +1386,15 @@ public class PlayerActivity extends BaseActivity {
                 child.requestFocus();
                 return;
             }
+            if (fallback == null && child.isFocusable()) {
+                fallback = child;
+            }
+        }
+        // no row for this section (the stream has no track of this kind): use the first row
+        if (fallback != null) {
+            fallback.requestFocus();
+        } else {
+            optionsPanel.requestFocus();
         }
     }
 
@@ -1074,11 +1439,16 @@ public class PlayerActivity extends BaseActivity {
         row.setTag(section);
         row.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
-                if (action != null) {
-                    action.run();
-                    rebuildOptions();
-                    focusSection(optionsSection);
+                if (action == null) {
+                    return;
                 }
+                safe(new Runnable() {
+                    public void run() {
+                        action.run();
+                        rebuildOptions();
+                        focusSection(optionsSection);
+                    }
+                });
             }
         });
         optionsList.addView(row, Ui.lp(MATCH, Ui.px(24)));
@@ -1086,6 +1456,11 @@ public class PlayerActivity extends BaseActivity {
 
     private void rebuildOptions() {
         optionsList.removeAllViews();
+        if (player == null) {
+            addSection("Áudio");
+            addOption(SECTION_AUDIO, "Nenhuma faixa disponível", false, null);
+            return;
+        }
 
         addSection("Áudio");
         boolean anyAudio = false;
@@ -1331,9 +1706,13 @@ public class PlayerActivity extends BaseActivity {
 
     private final Runnable longPress = new Runnable() {
         public void run() {
-            longPressArmed = false;
-            if (!optionsOpen && errorBox.getVisibility() != View.VISIBLE) {
-                openOptions(SECTION_AUDIO);
+            try {
+                longPressArmed = false;
+                if (!optionsOpen && errorBox.getVisibility() != View.VISIBLE) {
+                    openOptions(SECTION_AUDIO);
+                }
+            } catch (Throwable t) {
+                recover(t);
             }
         }
     };
@@ -1352,6 +1731,15 @@ public class PlayerActivity extends BaseActivity {
 
     @Override
     public boolean onKeyDown(int keyCode, KeyEvent event) {
+        try {
+            return onKeyDownSafe(keyCode, event);
+        } catch (Throwable t) {
+            recover(t);
+            return true;
+        }
+    }
+
+    private boolean onKeyDownSafe(int keyCode, KeyEvent event) {
         if (player == null) {
             return super.onKeyDown(keyCode, event);
         }
@@ -1482,6 +1870,15 @@ public class PlayerActivity extends BaseActivity {
 
     @Override
     public boolean onKeyUp(int keyCode, KeyEvent event) {
+        try {
+            return onKeyUpSafe(keyCode, event);
+        } catch (Throwable t) {
+            recover(t);
+            return true;
+        }
+    }
+
+    private boolean onKeyUpSafe(int keyCode, KeyEvent event) {
         if (longPressArmed && isConfirm(keyCode)) {
             longPressArmed = false;
             handler.removeCallbacks(longPress);
@@ -1501,7 +1898,11 @@ public class PlayerActivity extends BaseActivity {
         if (root != null) {
             root.post(new Runnable() {
                 public void run() {
-                    applyAspect();
+                    safe(new Runnable() {
+                        public void run() {
+                            applyAspect();
+                        }
+                    });
                 }
             });
         }
@@ -1512,18 +1913,26 @@ public class PlayerActivity extends BaseActivity {
     @Override
     protected void onPause() {
         super.onPause();
-        if (player != null) {
-            wasPlaying = player.isPlaying();
-            saveProgress();
-            player.pause();
+        try {
+            if (player != null) {
+                wasPlaying = player.isPlaying();
+                saveProgress();
+                player.pause();
+            }
+        } catch (Throwable t) {
+            recover(t);
         }
     }
 
     @Override
     protected void onResume() {
         super.onResume();
-        if (player != null && wasPlaying && !userPaused) {
-            player.play();
+        try {
+            if (player != null && wasPlaying && !userPaused && !ended) {
+                player.play();
+            }
+        } catch (Throwable t) {
+            recover(t);
         }
     }
 
@@ -1533,9 +1942,27 @@ public class PlayerActivity extends BaseActivity {
         handler.removeCallbacks(reconnectRunnable);
         handler.removeCallbacks(longPress);
         if (player != null) {
-            saveProgress();
-            player.removeListener(listener);
-            player.release();
+            try {
+                saveProgress();
+            } catch (Throwable t) {
+                Log.w(TAG, "progress not saved: " + t);
+            }
+            try {
+                player.removeListener(listener);
+            } catch (Throwable ignored) {
+                // already released
+            }
+            try {
+                // detach the surface before releasing the player
+                playerView.setPlayer(null);
+            } catch (Throwable ignored) {
+                // the view is already gone
+            }
+            try {
+                player.release();
+            } catch (Throwable t) {
+                Log.w(TAG, "release: " + t);
+            }
             player = null;
         }
         super.onDestroy();

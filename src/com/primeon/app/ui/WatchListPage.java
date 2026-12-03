@@ -58,12 +58,14 @@ public class WatchListPage extends ShellPage {
     private int filter = FILTER_ALL;
     private int sort = SORT_ADDED;
     private String query = "";
+    /** Layout currently applied to the grid (the Séries layout unless the filter is Filmes). */
+    private int gridStyle = -1;
     /** Bumped on every reload: callbacks of an older load are ignored. */
     private int generation;
 
     public WatchListPage(HomeActivity home) {
-        super(home, TopBar.SECTION_WATCHLIST, "Watch List", false);
-        setupGrid(5);
+        super(home, TopBar.SECTION_WATCHLIST, STYLE_SERIES, false);
+        setupGrid();
         adapter().setShowTags(true);
         for (String name : FILTER_NAMES) {
             filters.add(new Category(name, name));
@@ -329,10 +331,26 @@ public class WatchListPage extends ShellPage {
         return FILTER_CHANNELS;
     }
 
+    /**
+     * Cards keep the layout of their own screen: movies in 4 columns with the title over the
+     * artwork (Filmes), everything else in 5 columns with the title under the card (Séries).
+     */
+    private void applyStyle() {
+        int style = filter == FILTER_MOVIES ? STYLE_MOVIES : STYLE_SERIES;
+        if (style == gridStyle) {
+            return;
+        }
+        gridStyle = style;
+        applyStyle(style);
+        adapter().setStyle(style == STYLE_MOVIES ? Cards.STYLE_OVER : Cards.STYLE_UNDER);
+        adapter().setShowTags(style == STYLE_MOVIES);
+    }
+
     private void rebuild() {
         if (!loaded) {
             return;
         }
+        applyStyle();
         String needle = Texts.fold(query);
         boolean search = needle.length() > 0;
         int[] counts = new int[FILTER_NAMES.length];

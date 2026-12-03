@@ -78,6 +78,7 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8" standalone="no"?>
         </intent>
     </queries>
     <application
+        android:name="com.primeon.app.PrimeOnApp"
         android:allowBackup="false"
         android:appComponentFactory="androidx.core.app.CoreComponentFactory"
         android:banner="@mipmap/ic_banner"

@@ -43,11 +43,11 @@ public class SeriesDetailPage extends ShellPage {
     private String query = "";
 
     public SeriesDetailPage(HomeActivity home, Series series) {
-        super(home, TopBar.SECTION_SERIES, "Série", false);
+        super(home, TopBar.SECTION_SERIES, STYLE_SERIES, false);
         this.series = series;
-        setupGrid(5);
-        header.setMenuVisible(false);
-        header.setTitle(series.name, false);
+        setupGrid();
+        // the detail block is the title of this screen: no strip above it
+        header.setVisibility(View.GONE);
 
         detail = new DetailHeader(home, series.cover, new DetailHeader.Listener() {
             public void onPlay() {
@@ -57,7 +57,7 @@ public class SeriesDetailPage extends ShellPage {
             public void onWatchList() {
                 toggleWatchList();
             }
-        });
+        }, 28f);
         content.addView(detail, 1, Ui.lp(MATCH, WRAP));
     }
 

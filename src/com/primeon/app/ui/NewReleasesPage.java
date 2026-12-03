@@ -58,12 +58,14 @@ public class NewReleasesPage extends ShellPage {
     private String error;
     private int selected;
     private String query = "";
+    /** Layout currently applied to the grid (see {@link #applyStyle(String)}). */
+    private int gridStyle = -1;
     /** Bumped on every reload: callbacks of an older load are ignored. */
     private int generation;
 
     public NewReleasesPage(HomeActivity home) {
-        super(home, TopBar.SECTION_NEW, "Novos & Recentes", false);
-        setupGrid(5);
+        super(home, TopBar.SECTION_NEW, STYLE_SERIES, false);
+        setupGrid();
         adapter().setShowTags(true);
     }
 
@@ -397,12 +399,29 @@ public class NewReleasesPage extends ShellPage {
         return Texts.fold(item.title);
     }
 
+    /**
+     * Cards keep the layout of their own screen: movies in 4 columns with the title over the
+     * artwork (Filmes), series in 5 columns with the title under the card (Séries). Mixed
+     * lists (movies and series together) are laid out like Séries.
+     */
+    private void applyStyle(String wanted) {
+        int style = CAT_MOVIES.equals(wanted) ? STYLE_MOVIES : STYLE_SERIES;
+        if (style == gridStyle) {
+            return;
+        }
+        gridStyle = style;
+        applyStyle(style);
+        adapter().setStyle(style == STYLE_MOVIES ? Cards.STYLE_OVER : Cards.STYLE_UNDER);
+        adapter().setShowTags(style == STYLE_MOVIES);
+    }
+
     private void rebuild() {
         if (!loaded) {
             return;
         }
         Category category = sidebar.category(selected);
         String wanted = category == null ? CAT_NEW : category.id;
+        applyStyle(wanted);
         String needle = Texts.fold(query);
         boolean search = needle.length() > 0;
         List<PosterItem> items = new ArrayList<PosterItem>();

@@ -50,7 +50,7 @@ public final class Items {
     public static PosterItem channel(Stream s, WatchList list) {
         PosterItem item = new PosterItem(PosterItem.KIND_CHANNEL, s.name, s.icon, "", s);
         item.categoryId = "l:" + s.categoryId;
-        item.number = s.num > 0 ? s.num : s.id;
+        item.number = s.num;
         item.favorite = list != null && list.has(WatchList.TYPE_LIVE, s.id);
         return item;
     }

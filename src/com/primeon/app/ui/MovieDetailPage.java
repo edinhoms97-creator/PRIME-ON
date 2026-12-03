@@ -52,11 +52,11 @@ public class MovieDetailPage extends ShellPage {
     private String query = "";
 
     public MovieDetailPage(HomeActivity home, Stream movie) {
-        super(home, TopBar.SECTION_MOVIES, "Filme", false);
+        super(home, TopBar.SECTION_MOVIES, STYLE_MOVIES, false);
         this.movie = movie;
-        setupGrid(4);
-        header.setMenuVisible(false);
-        header.setTitle(movie.name, false);
+        setupGrid();
+        // the detail block is the title of this screen: no strip above it
+        header.setVisibility(View.GONE);
 
         detail = new DetailHeader(home, movie.icon, new DetailHeader.Listener() {
             public void onPlay() {
@@ -66,7 +66,7 @@ public class MovieDetailPage extends ShellPage {
             public void onWatchList() {
                 toggleWatchList();
             }
-        });
+        }, 17f);
         content.addView(detail, 1, Ui.lp(MATCH, WRAP));
     }
 

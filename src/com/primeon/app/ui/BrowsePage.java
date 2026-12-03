@@ -1,10 +1,12 @@
 package com.primeon.app.ui;
 
 import android.view.View;
+import android.widget.AbsListView;
 
 import com.primeon.app.model.Category;
 import com.primeon.app.model.History;
 import com.primeon.app.model.Profile;
+import com.primeon.app.model.Programme;
 import com.primeon.app.model.Series;
 import com.primeon.app.model.Settings;
 import com.primeon.app.model.Stream;
@@ -22,9 +24,10 @@ import java.util.Map;
 import java.util.Set;
 
 /**
- * Catalogue screen used for TV (reference image 2), Filmes (image 4, four columns) and
- * Series (image 5, five columns): the category panel on the left and the grid of channel
- * cards / posters on the right, over the dark smoky backdrop.
+ * Catalogue screen used for TV (reference image 2), Filmes (image 3, four columns) and
+ * Series (image 4, five columns): the category panel on the left and the grid of channel
+ * cards / posters on the right, over the graphite background. On TV the cards show the
+ * programme that is on now and its progress, loaded from the guide of the visible channels.
  * <p>
  * The special rows of the panel (TODOS, WATCH LIST, CONTINUAR ASSISTINDO, ADICIONADOS
  * RECENTEMENTE, HISTÓRICO) are rebuilt from the Watch List and from the history every time
@@ -49,6 +52,8 @@ public class BrowsePage extends ShellPage {
     private static final int SORT_RATING = 4;
 
     private static final int RECENT_LIMIT = 400;
+    /** Delay after the last scroll before the guide of the visible channels is asked for. */
+    private static final long EPG_DELAY_MS = 400L;
 
     private final int mode;
     private final String sectionLabel;
@@ -61,6 +66,8 @@ public class BrowsePage extends ShellPage {
     private final Map<Integer, Stream> streamById = new HashMap<Integer, Stream>();
     private final Map<Integer, Series> seriesById = new HashMap<Integer, Series>();
     private final Set<String> hiddenCategories = new HashSet<String>();
+    /** "Now playing" of the visible channels (TV only). */
+    private final Epg epg;
 
     private WatchList watchList;
     private String profileId = "";
@@ -76,10 +83,70 @@ public class BrowsePage extends ShellPage {
     private int generation;
 
     public BrowsePage(HomeActivity home, int mode) {
-        super(home, sectionOf(mode), titleOf(mode), true);
+        super(home, sectionOf(mode), mode == MODE_LIVE ? STYLE_TV
+                : (mode == MODE_MOVIES ? STYLE_MOVIES : STYLE_SERIES), true);
         this.mode = mode;
         this.sectionLabel = titleOf(mode);
-        setupGrid(mode == MODE_MOVIES ? 4 : 5);
+        setupGrid();
+        if (mode == MODE_LIVE) {
+            epg = new Epg(home, new Epg.Listener() {
+                public void onProgramme(int streamId, Programme programme) {
+                    for (PosterItem item : adapter().items()) {
+                        if (item.kind == PosterItem.KIND_CHANNEL
+                                && Items.idOf(item) == streamId) {
+                            item.subtitle = programme.title;
+                            item.fraction = Epg.fraction(programme);
+                        }
+                    }
+                    adapter().refreshVisible(grid());
+                }
+            });
+            grid().setOnScrollListener(new AbsListView.OnScrollListener() {
+                public void onScrollStateChanged(AbsListView view, int scrollState) {
+                }
+
+                public void onScroll(AbsListView view, int firstVisibleItem, int visibleItemCount,
+                                     int totalItemCount) {
+                    // only when the list has settled: no request per scrolled row
+                    grid().removeCallbacks(epgRequest);
+                    grid().postDelayed(epgRequest, EPG_DELAY_MS);
+                }
+            });
+        } else {
+            epg = null;
+        }
+    }
+
+    private final Runnable epgRequest = new Runnable() {
+        public void run() {
+            requestVisibleEpg();
+        }
+    };
+
+    /** Asks the guide of every channel that is on screen (once per channel). */
+    private void requestVisibleEpg() {
+        if (epg == null || grid() == null) {
+            return;
+        }
+        List<PosterItem> all = adapter().items();
+        int first = grid().getFirstVisiblePosition();
+        for (int i = first; i < first + grid().getChildCount() && i < all.size(); i++) {
+            PosterItem item = all.get(i);
+            if (i >= 0 && item.kind == PosterItem.KIND_CHANNEL) {
+                epg.request(Items.idOf(item));
+            }
+        }
+    }
+
+    private void applyEpg(PosterItem item) {
+        if (epg == null || item.kind != PosterItem.KIND_CHANNEL) {
+            return;
+        }
+        Programme programme = epg.get(Items.idOf(item));
+        if (programme != null) {
+            item.subtitle = programme.title;
+            item.fraction = Epg.fraction(programme);
+        }
     }
 
     private static int sectionOf(int mode) {
@@ -148,6 +215,9 @@ public class BrowsePage extends ShellPage {
         categories.clear();
         adapter().setItems(null);
         watchList = null;
+        if (epg != null) {
+            epg.clear();
+        }
         bindProfile();
     }
 
@@ -311,18 +381,18 @@ public class BrowsePage extends ShellPage {
         hiddenCategories.clear();
 
         categories.clear();
+        Category all = new Category(CAT_ALL, mode == MODE_LIVE ? "TODOS OS CANAIS"
+                : (mode == MODE_MOVIES ? "TODOS OS FILMES" : "TODAS AS SÉRIES"));
+        all.count = mode == MODE_SERIES ? series.size() : streams.size();
+        categories.add(all);
+        Category watch = new Category(CAT_WATCHLIST, mode == MODE_LIVE ? "FAVORITOS" : "WATCH LIST");
+        watch.count = countWatchList();
+        categories.add(watch);
         if (mode == MODE_LIVE) {
             Category hist = new Category(CAT_HISTORY, "HISTÓRICO");
             hist.count = countHistory();
             categories.add(hist);
         }
-        Category all = new Category(CAT_ALL, mode == MODE_LIVE ? "TODOS OS CANAIS"
-                : (mode == MODE_MOVIES ? "TODOS OS FILMES" : "TODAS AS SÉRIES"));
-        all.count = mode == MODE_SERIES ? series.size() : streams.size();
-        categories.add(all);
-        Category watch = new Category(CAT_WATCHLIST, "WATCH LIST");
-        watch.count = countWatchList();
-        categories.add(watch);
         if (mode != MODE_LIVE) {
             Category resume = new Category(CAT_RESUME, "CONTINUAR ASSISTINDO");
             resume.count = countResume();
@@ -602,7 +672,9 @@ public class BrowsePage extends ShellPage {
                     Stream s = "l".equals(e.type) ? streamById.get(e.id) : null;
                     if (s != null && visible(s.categoryId)
                             && (!search || s.folded.contains(needle))) {
-                        items.add(Items.channel(s, watchList));
+                        PosterItem item = Items.channel(s, watchList);
+                        applyEpg(item);
+                        items.add(item);
                     }
                 }
             } else if (CAT_RESUME.equals(wanted)) {
@@ -635,15 +707,30 @@ public class BrowsePage extends ShellPage {
                 for (int i = 0; i < list.size(); i++) {
                     Stream s = list.get(i);
                     if (!search || s.folded.contains(needle)) {
-                        items.add(mode == MODE_LIVE ? Items.channel(s, watchList) : movieItem(s));
+                        PosterItem item;
+                        if (mode == MODE_LIVE) {
+                            item = Items.channel(s, watchList);
+                            applyEpg(item);
+                        } else {
+                            item = movieItem(s);
+                        }
+                        items.add(item);
                     }
                 }
             }
         }
 
         adapter().setItems(items);
-        header.setTitle(category == null ? sectionLabel : category.name,
+        header.setTitle(mode == MODE_SERIES
+                ? (category == null ? sectionLabel : category.name) : "",
                 category != null && category.locked);
+        if (grid() != null) {
+            grid().post(new Runnable() {
+                public void run() {
+                    requestVisibleEpg();
+                }
+            });
+        }
         if (items.isEmpty()) {
             showEmpty(query.length() > 0 ? "Nenhum resultado para \"" + query + "\"."
                     : "Nenhum item nesta categoria.");

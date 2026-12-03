@@ -10,19 +10,32 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Common shell of the catalogue screens (reference images 2, 4 and 5): the top bar of
- * image 1, the category panel on the left (back arrow, title, close button, category search,
- * rows with counters) and, on the right, the content header over the smoky backdrop with a
- * grid below it.
+ * Common shell of the catalogue screens (reference images 2, 3 and 4): the top bar, the
+ * category panel on the left and, on the right, the content strip over the graphite
+ * background with the grid below it.
  * <p>
- * Subclasses add their own grid ({@link #setupGrid(int)}) or content and decide what the
- * category rows, the search field and the menu do.
+ * The layout is chosen by {@link #STYLE_TV}, {@link #STYLE_MOVIES} or {@link #STYLE_SERIES}:
+ * the width of the panel, the number of columns and the gaps between the cards follow the
+ * measurements of the reference images.
  */
 public abstract class ShellPage extends Page implements CategoryPanel.Listener,
         ContentHeader.Listener, TopBar.Listener, PosterAdapter.OnClick {
 
+    public static final int STYLE_TV = 0;
+    public static final int STYLE_MOVIES = 1;
+    public static final int STYLE_SERIES = 2;
+
     /** Width of the content area when the panel is visible (design units). */
-    public static final int CONTENT_WIDTH = 640 - CategoryPanel.WIDTH;
+    public static final int CONTENT_WIDTH = 640 - CategoryPanel.MARGIN_LEFT - CategoryPanel.WIDTH;
+
+    private static final int[] COLUMNS = {5, 4, 5};
+    /** Left and right inset of the grid inside the content area. */
+    private static final float[] GRID_LEFT = {16.5f, 17f, 28f};
+    private static final float[] GRID_RIGHT = {12f, 16.5f, 19f};
+    private static final float[] GRID_GAP = {8.4f, 13.7f, 11.9f};
+    private static final float[] GRID_VGAP = {8.9f, 14.6f, 14.1f};
+    private static final float[] TITLE_TOP = {0f, 2f, 15f};
+    private static final float[] FIELD_HEIGHT = {11.5f, 14f, 22f};
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
 
@@ -34,21 +47,22 @@ public abstract class ShellPage extends Page implements CategoryPanel.Listener,
     protected final LinearLayout content;
     protected final TextView empty;
 
+    private int style;
     private View statusView;
     private GridView grid;
     private PosterAdapter adapter;
-    private int columns = 5;
     private boolean sidebarVisible = true;
 
-    public ShellPage(HomeActivity home, int section, String sectionTitle, boolean categorySearch) {
+    public ShellPage(HomeActivity home, int section, int style, boolean categorySearch) {
         super(home);
+        this.style = style;
         body = new FrameLayout(home);
         addView(body, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         LinearLayout column = Ui.column(home);
         body.addView(column, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        topBar = new TopBar(home, this);
+        topBar = new TopBar(home, this, TopBar.STYLE_INNER);
         topBar.setActive(section);
         column.addView(topBar, Ui.lp(MATCH, Ui.px(TopBar.HEIGHT)));
 
@@ -56,25 +70,55 @@ public abstract class ShellPage extends Page implements CategoryPanel.Listener,
         row.setGravity(Gravity.TOP);
         column.addView(row, Ui.lp(MATCH, 0, 1f));
 
-        sidebar = new CategoryPanel(home, sectionTitle, categorySearch, this);
-        row.addView(sidebar, Ui.lp(Ui.px(CategoryPanel.WIDTH), MATCH));
+        sidebar = new CategoryPanel(home, panelStyle(style), categorySearch, this);
+        row.addView(sidebar, Ui.lp(Ui.px(CategoryPanel.MARGIN_LEFT + CategoryPanel.WIDTH), MATCH));
 
         right = new FrameLayout(home);
         row.addView(right, Ui.lp(0, MATCH, 1f));
-        right.addView(Backdrop.view(home), new FrameLayout.LayoutParams(MATCH, MATCH));
+        right.addView(Backdrop.view(home, style == STYLE_TV ? Backdrop.KIND_DARK
+                : Backdrop.KIND_MATTE), new FrameLayout.LayoutParams(MATCH, MATCH));
 
         content = Ui.column(home);
         right.addView(content, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        header = new ContentHeader(home, this);
-        content.addView(header, Ui.lp(MATCH, Ui.px(ContentHeader.HEIGHT)));
+        header = new ContentHeader(home, this, headerHeight(), GRID_LEFT[style], TITLE_TOP[style],
+                FIELD_HEIGHT[style]);
+        content.addView(header, Ui.lp(MATCH, Ui.px(headerHeight())));
 
         empty = Ui.label(home, "", 10, Ui.TEXT_DIM, false);
         empty.setGravity(Gravity.CENTER);
+        empty.setPadding(Ui.px(20), 0, Ui.px(20), 0);
         empty.setVisibility(View.GONE);
-        FrameLayout.LayoutParams emptyParams = new FrameLayout.LayoutParams(MATCH, MATCH);
-        emptyParams.topMargin = Ui.px(ContentHeader.HEIGHT);
-        right.addView(empty, emptyParams);
+        right.addView(empty, new FrameLayout.LayoutParams(MATCH, MATCH));
+    }
+
+    private static int panelStyle(int style) {
+        return style == STYLE_TV ? CategoryAdapter.STYLE_TV
+                : (style == STYLE_MOVIES ? CategoryAdapter.STYLE_MOVIES : CategoryAdapter.STYLE_SERIES);
+    }
+
+    protected float headerHeight() {
+        return style == STYLE_TV ? ContentHeader.HEIGHT_TV
+                : (style == STYLE_MOVIES ? ContentHeader.HEIGHT_MOVIES : ContentHeader.HEIGHT_SERIES);
+    }
+
+    protected int style() {
+        return style;
+    }
+
+    /**
+     * Re-lays out the grid for another layout (Filmes: 4 columns, Séries: 5 columns). The
+     * background and the panel keep the layout the screen was created with.
+     */
+    protected void applyStyle(int newStyle) {
+        if (newStyle == style || grid == null) {
+            return;
+        }
+        style = newStyle;
+        grid.setNumColumns(COLUMNS[style]);
+        grid.setHorizontalSpacing(Ui.px(GRID_GAP[style]));
+        grid.setVerticalSpacing(Ui.px(GRID_VGAP[style]));
+        applyColumns();
     }
 
     protected FrameLayout body() {
@@ -118,9 +162,7 @@ public abstract class ShellPage extends Page implements CategoryPanel.Listener,
 
     private void addStatus(View view) {
         view.setBackgroundColor(0xE6000000);
-        FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(MATCH, MATCH);
-        params.topMargin = Ui.px(ContentHeader.HEIGHT);
-        right.addView(view, params);
+        right.addView(view, new FrameLayout.LayoutParams(MATCH, MATCH));
     }
 
     private static boolean focusFirstFocusable(ViewGroup group) {
@@ -139,19 +181,21 @@ public abstract class ShellPage extends Page implements CategoryPanel.Listener,
 
     // ------------------------------------------------------------------ grid
 
-    /** Creates the grid below the header. Call once, from the constructor. */
-    protected void setupGrid(int columns) {
-        this.columns = columns;
+    /** Creates the grid below the content strip. Call once, from the constructor. */
+    protected void setupGrid() {
         adapter = new PosterAdapter(home, this);
+        adapter.setStyle(style == STYLE_TV ? Cards.STYLE_CHANNEL
+                : (style == STYLE_MOVIES ? Cards.STYLE_OVER : Cards.STYLE_UNDER));
         grid = new GridView(home);
         grid.setAdapter(adapter);
-        grid.setNumColumns(columns);
+        grid.setNumColumns(COLUMNS[style]);
         grid.setStretchMode(GridView.NO_STRETCH);
+        grid.setGravity(Gravity.TOP | Gravity.START);
         grid.setSelector(new ColorDrawable(0x00000000));
-        grid.setVerticalSpacing(Ui.px(6.9f));
-        grid.setHorizontalSpacing(Ui.px(6.9f));
-        grid.setPadding(Ui.px(3), 0, Ui.px(5.4f), Ui.px(7));
+        grid.setHorizontalSpacing(Ui.px(GRID_GAP[style]));
+        grid.setVerticalSpacing(Ui.px(GRID_VGAP[style]));
         grid.setClipToPadding(false);
+        grid.setClipChildren(false);
         grid.setFocusable(false);
         grid.setFocusableInTouchMode(false);
         grid.setVerticalScrollBarEnabled(false);
@@ -172,9 +216,11 @@ public abstract class ShellPage extends Page implements CategoryPanel.Listener,
             return;
         }
         int width = sidebarVisible ? CONTENT_WIDTH : 640;
-        int spacing = Ui.px(6.9f);
-        int columnWidth = (Ui.px(width) - Ui.px(8.4f) - (columns - 1) * spacing) / columns;
+        float gaps = GRID_GAP[style] * (COLUMNS[style] - 1);
+        int columnWidth = (int) ((width - GRID_LEFT[style] - GRID_RIGHT[style] - gaps)
+                * Ui.scale() / COLUMNS[style]);
         grid.setColumnWidth(columnWidth);
+        grid.setPadding(Ui.px(GRID_LEFT[style]), 0, Ui.px(GRID_RIGHT[style]), Ui.px(8));
         adapter.setCardWidthPx(columnWidth);
     }
 
