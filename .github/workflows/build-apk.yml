@@ -37,7 +37,7 @@ jobs:
       - name: Install the toolchain
         run: python3 tools/setup_toolchain.py
 
-      - name: Build (unsigned: no signing key in the repository secrets)
+      - name: "Build (unsigned: no signing key in the repository secrets)"
         if: ${{ env.PRIMEON_KEYSTORE_B64 == '' }}
         run: |
           BASE_APK=$(ls release/PRIME-ON-*.apk | sort -V | tail -1)
