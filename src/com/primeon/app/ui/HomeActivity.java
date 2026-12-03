@@ -1,171 +1,93 @@
 package com.primeon.app.ui;
 
 import android.content.Intent;
-import android.graphics.Color;
 import android.os.Bundle;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
 import android.widget.FrameLayout;
-import android.widget.ImageView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import com.primeon.app.App;
+import com.primeon.app.model.Episode;
+import com.primeon.app.model.Media;
 import com.primeon.app.model.Profile;
 import com.primeon.app.model.ProfileStore;
 import com.primeon.app.model.Series;
+import com.primeon.app.model.Settings;
+import com.primeon.app.model.Stream;
 import com.primeon.app.net.Repository;
 import com.primeon.app.net.UpdateChecker;
 
-/** Main screen: top navigation (TV, Filmes, Séries, Busca, Perfil) and the active page. */
+import java.util.List;
+
+/**
+ * Single host activity: the Home screen (reference image 3) and, opened from its rail,
+ * the channels / films / series catalogue (reference images 1 and 2), the search page,
+ * the settings page and the series detail page.
+ */
 public class HomeActivity extends BaseActivity {
 
     private static final int REQUEST_PROFILE = 1;
-    private static final int TAB_LIVE = 0;
-    private static final int TAB_MOVIES = 1;
-    private static final int TAB_SERIES = 2;
-    private static final int TAB_SEARCH = 3;
-    private static final int TAB_PROFILE = 4;
-
-    private static final int[] TAB_ICONS = {IconDrawable.TV, IconDrawable.MOVIE, IconDrawable.SERIES,
-            IconDrawable.SEARCH, IconDrawable.PROFILE};
-    private static final String[] TAB_LABELS = {"TV AO VIVO", "FILMES", "SÉRIES", "BUSCA", "PERFIL"};
-
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
-    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
-    private final LinearLayout[] tabs = new LinearLayout[TAB_LABELS.length];
     private FrameLayout content;
+    private HomePage homePage;
     private BrowsePage live;
     private BrowsePage movies;
-    private BrowsePage series;
+    private BrowsePage seriesPage;
     private SearchPage search;
-    private Page current;
+    private SettingsPage settings;
     private SeriesDetailPage detail;
-    private int currentTab = TAB_LIVE;
+    private Page current;
     private String profileId = "";
-    private TextView profileLabel;
 
     @Override
     protected void onCreate(Bundle savedInstanceState) {
         super.onCreate(savedInstanceState);
         Ui.init(this);
-
-        LinearLayout main = Ui.column(this);
-        main.addView(buildNav(), Ui.lp(MATCH, Ui.px(46)));
         content = new FrameLayout(this);
         content.setBackgroundColor(Ui.BG);
-        main.addView(content, Ui.lp(MATCH, 0, 1f));
-        setupContent(main);
+        setupContent(content);
 
         profileId = activeProfileId();
         if (profileId.length() == 0) {
             startActivityForResult(new Intent(this, ProfileActivity.class)
                     .putExtra(ProfileActivity.EXTRA_FIRST_RUN, true), REQUEST_PROFILE);
         } else {
-            updateProfileLabel();
-            showTab(App.prefs(this).getInt(App.KEY_SECTION, TAB_LIVE));
+            goHome();
             maybeCheckForUpdates();
         }
     }
 
-    private View buildNav() {
-        LinearLayout nav = Ui.row(this);
-        nav.setBackgroundColor(Ui.BG_TOP);
-        nav.setPadding(Ui.px(12), 0, Ui.px(12), 0);
+    // ------------------------------------------------------------------ navigation
 
-        FrameLayout logoBox = new FrameLayout(this);
-        logoBox.setBackground(Ui.shape(Ui.ACCENT, 5, 0, 0));
-        ImageView logo = new ImageView(this);
-        logo.setImageDrawable(new IconDrawable(IconDrawable.PLAY, Color.WHITE, 0));
-        logo.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        logo.setPadding(Ui.px(6), Ui.px(6), Ui.px(5), Ui.px(6));
-        logoBox.addView(logo, new FrameLayout.LayoutParams(MATCH, MATCH));
-        LinearLayout.LayoutParams logoParams = Ui.lp(Ui.px(28), Ui.px(28));
-        logoParams.rightMargin = Ui.px(8);
-        nav.addView(logoBox, logoParams);
-
-        TextView brand = Ui.label(this, "PRIME ON", 15, Ui.TEXT, true);
-        LinearLayout.LayoutParams brandParams = Ui.lp(WRAP, WRAP);
-        brandParams.rightMargin = Ui.px(18);
-        nav.addView(brand, brandParams);
-
-        for (int i = 0; i < TAB_LABELS.length; i++) {
-            final int index = i;
-            LinearLayout tab = Ui.row(this);
-            tab.setBackground(Ui.navBackground());
-            tab.setPadding(Ui.px(10), Ui.px(6), Ui.px(10), Ui.px(6));
-            tab.setFocusable(true);
-            tab.setFocusableInTouchMode(false);
-            tab.setClickable(true);
-            ImageView icon = new ImageView(this);
-            icon.setImageDrawable(new IconDrawable(TAB_ICONS[i], Color.WHITE, Ui.px(1.6f)));
-            LinearLayout.LayoutParams iconParams = Ui.lp(Ui.px(18), Ui.px(18));
-            iconParams.rightMargin = Ui.px(6);
-            tab.addView(icon, iconParams);
-            tab.addView(Ui.label(this, TAB_LABELS[i], 12, Ui.TEXT, true), Ui.lp(WRAP, WRAP));
-            tab.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    showTab(index);
-                }
-            });
-            LinearLayout.LayoutParams tabParams = Ui.lp(WRAP, WRAP);
-            tabParams.rightMargin = Ui.px(4);
-            nav.addView(tab, tabParams);
-            tabs[i] = tab;
+    private HomePage homePage() {
+        if (homePage == null) {
+            homePage = new HomePage(this);
         }
-
-        profileLabel = Ui.label(this, "", 11, Ui.TEXT_DIM, false);
-        Ui.ellipsize(profileLabel, 1);
-        profileLabel.setGravity(Gravity.END);
-        LinearLayout.LayoutParams profileParams = Ui.lp(0, WRAP, 1f);
-        profileParams.leftMargin = Ui.px(8);
-        nav.addView(profileLabel, profileParams);
-        return nav;
+        return homePage;
     }
 
-    private void updateTabs() {
-        for (int i = 0; i < tabs.length; i++) {
-            tabs[i].setSelected(i == currentTab);
+    private BrowsePage browsePage(int mode) {
+        if (mode == BrowsePage.MODE_MOVIES) {
+            if (movies == null) {
+                movies = new BrowsePage(this, BrowsePage.MODE_MOVIES);
+            }
+            return movies;
         }
+        if (mode == BrowsePage.MODE_SERIES) {
+            if (seriesPage == null) {
+                seriesPage = new BrowsePage(this, BrowsePage.MODE_SERIES);
+            }
+            return seriesPage;
+        }
+        if (live == null) {
+            live = new BrowsePage(this, BrowsePage.MODE_LIVE);
+        }
+        return live;
     }
 
-    private Page pageFor(int tab) {
-        switch (tab) {
-            case TAB_MOVIES:
-                if (movies == null) {
-                    movies = new BrowsePage(this, BrowsePage.MODE_MOVIES);
-                }
-                return movies;
-            case TAB_SERIES:
-                if (series == null) {
-                    series = new BrowsePage(this, BrowsePage.MODE_SERIES);
-                }
-                return series;
-            case TAB_SEARCH:
-                if (search == null) {
-                    search = new SearchPage(this);
-                }
-                return search;
-            default:
-                if (live == null) {
-                    live = new BrowsePage(this, BrowsePage.MODE_LIVE);
-                }
-                return live;
-        }
-    }
-
-    private void showTab(int tab) {
-        if (tab == TAB_PROFILE) {
-            openProfiles();
-            return;
-        }
-        if (tab < TAB_LIVE || tab > TAB_SEARCH) {
-            tab = TAB_LIVE;
-        }
+    private void show(Page page) {
         closeDetail(false);
-        Page page = pageFor(tab);
         if (current != page) {
             if (current != null) {
                 current.onHide();
@@ -174,10 +96,33 @@ public class HomeActivity extends BaseActivity {
             current = page;
             content.addView(page, new FrameLayout.LayoutParams(MATCH, MATCH));
         }
-        currentTab = tab;
-        App.prefs(this).edit().putInt(App.KEY_SECTION, tab).apply();
-        updateTabs();
         page.onShow();
+    }
+
+    public void goHome() {
+        show(homePage());
+    }
+
+    public void openBrowse(int mode) {
+        show(browsePage(mode));
+    }
+
+    public void openSearch() {
+        if (search == null) {
+            search = new SearchPage(this);
+        }
+        show(search);
+    }
+
+    public void openSettings() {
+        if (settings == null) {
+            settings = new SettingsPage(this);
+        }
+        show(settings);
+    }
+
+    public void openProfiles() {
+        startActivityForResult(new Intent(this, ProfileActivity.class), REQUEST_PROFILE);
     }
 
     public void openSeries(Series s) {
@@ -210,43 +155,88 @@ public class HomeActivity extends BaseActivity {
         }
     }
 
-    public void play(String url, String title, String mime, String resumeKey, boolean isLive) {
-        Intent intent = new Intent(this, PlayerActivity.class);
-        intent.putExtra(PlayerActivity.EXTRA_URL, url);
-        intent.putExtra(PlayerActivity.EXTRA_TITLE, title);
-        intent.putExtra(PlayerActivity.EXTRA_MIME, mime);
-        intent.putExtra(PlayerActivity.EXTRA_RESUME_KEY, resumeKey);
-        intent.putExtra(PlayerActivity.EXTRA_LIVE, isLive);
-        startActivity(intent);
+    // ------------------------------------------------------------------ playback
+
+    public String profileId() {
+        return profileId;
     }
 
-    private void openProfiles() {
-        startActivityForResult(new Intent(this, ProfileActivity.class), REQUEST_PROFILE);
+    /** Opens the native player with the given playlist at {@code index}. */
+    public void play(List<Media> items, int index) {
+        if (items == null || items.isEmpty()) {
+            toast("Nada para reproduzir.");
+            return;
+        }
+        PlayerActivity.start(this, items, index, profileId);
     }
+
+    public Media liveMedia(Stream s) {
+        Repository repo = Repository.get(this);
+        Media m = new Media();
+        m.kind = Media.KIND_LIVE;
+        m.id = s.id;
+        m.title = s.name;
+        m.image = s.icon;
+        m.url = repo.api().liveUrl(s.id, s.extension);
+        m.mime = Media.mimeFor(s.extension, "ts");
+        return m;
+    }
+
+    public Media movieMedia(Stream s) {
+        Repository repo = Repository.get(this);
+        Media m = new Media();
+        m.kind = Media.KIND_MOVIE;
+        m.id = s.id;
+        m.title = s.name;
+        m.subtitle = s.year == null ? "" : s.year;
+        m.image = s.icon;
+        m.url = repo.api().vodUrl(s.id, s.extension);
+        m.mime = Media.mimeFor(s.extension, "mp4");
+        return m;
+    }
+
+    public Media episodeMedia(Series series, Episode e) {
+        Repository repo = Repository.get(this);
+        Media m = new Media();
+        m.kind = Media.KIND_EPISODE;
+        m.id = e.id;
+        m.parentId = series.id;
+        m.title = e.title;
+        m.subtitle = series.name;
+        m.image = e.cover == null || e.cover.length() == 0 ? series.cover : e.cover;
+        m.url = repo.api().episodeUrl(e.id, e.extension);
+        m.mime = Media.mimeFor(e.extension, "mp4");
+        return m;
+    }
+
+    // ------------------------------------------------------------------ profile
 
     private String activeProfileId() {
         Profile p = new ProfileStore(this).active();
         return p == null ? "" : p.id;
     }
 
-    private void updateProfileLabel() {
-        Profile p = new ProfileStore(this).active();
-        profileLabel.setText(p == null ? "" : "PERFIL: " + p.name);
-    }
-
-    private void resetPages() {
-        if (detail != null) {
-            content.removeView(detail);
-            detail = null;
+    /** Drops every cached list so the pages reload from the server. */
+    public void reloadAll() {
+        Repository.get(this).invalidate();
+        if (homePage != null) {
+            homePage.onProfileChanged();
         }
-        if (current != null) {
-            content.removeView(current);
-            current = null;
+        if (live != null) {
+            live.onProfileChanged();
         }
-        live = null;
-        movies = null;
-        series = null;
-        search = null;
+        if (movies != null) {
+            movies.onProfileChanged();
+        }
+        if (seriesPage != null) {
+            seriesPage.onProfileChanged();
+        }
+        if (search != null) {
+            search.onProfileChanged();
+        }
+        if (settings != null) {
+            settings.onProfileChanged();
+        }
     }
 
     @Override
@@ -263,13 +253,31 @@ public class HomeActivity extends BaseActivity {
         if (!id.equals(profileId)) {
             profileId = id;
             Repository.reset();
-            resetPages();
+            if (homePage != null) {
+                homePage.onProfileChanged();
+            }
+            if (live != null) {
+                live.onProfileChanged();
+            }
+            if (movies != null) {
+                movies.onProfileChanged();
+            }
+            if (seriesPage != null) {
+                seriesPage.onProfileChanged();
+            }
+            if (search != null) {
+                search.onProfileChanged();
+            }
+            if (settings != null) {
+                settings.onProfileChanged();
+            }
         }
-        updateProfileLabel();
-        if (current == null) {
-            showTab(App.prefs(this).getInt(App.KEY_SECTION, TAB_LIVE));
-            maybeCheckForUpdates();
+        if (current == null || current == settings) {
+            goHome();
+        } else {
+            current.onShow();
         }
+        maybeCheckForUpdates();
     }
 
     @Override
@@ -278,11 +286,11 @@ public class HomeActivity extends BaseActivity {
             closeDetail();
             return;
         }
-        if (current != null && current.onBack()) {
+        if (current != null && current != homePage && current.onBack()) {
             return;
         }
-        if (currentTab != TAB_LIVE) {
-            showTab(TAB_LIVE);
+        if (current != null && current != homePage) {
+            goHome();
             return;
         }
         finish();
@@ -290,7 +298,10 @@ public class HomeActivity extends BaseActivity {
 
     // ------------------------------------------------------------------ updates
 
-    private void maybeCheckForUpdates() {
+    public void maybeCheckForUpdates() {
+        if (!Settings.autoUpdate(this)) {
+            return;
+        }
         long now = System.currentTimeMillis();
         long last = App.prefs(this).getLong(App.KEY_LAST_UPDATE_CHECK, 0);
         if (now - last < App.UPDATE_CHECK_INTERVAL_MS) {
@@ -311,7 +322,7 @@ public class HomeActivity extends BaseActivity {
         });
     }
 
-    private void showUpdateDialog(String name, String notes, final String url) {
+    public void showUpdateDialog(String name, String notes, final String url) {
         StringBuilder message = new StringBuilder("Nova versão ").append(name).append(" disponível.");
         if (notes != null && notes.trim().length() > 0) {
             message.append("\n\n").append(notes.trim());

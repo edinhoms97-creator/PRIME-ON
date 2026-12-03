@@ -12,8 +12,8 @@ public final class App {
     public static final String KEY_ACTIVE = "active_profile";
     public static final String KEY_UPDATE_URL = "update_url";
     public static final String KEY_SECTION = "section";
-    public static final String KEY_RESUME_PREFIX = "resume_";
     public static final String KEY_FAVORITES = "favorites_";
+    public static final String KEY_HISTORY = "history_";
     public static final String KEY_LAST_UPDATE_CHECK = "last_update_check";
 
     /** How long to wait between automatic update checks. */

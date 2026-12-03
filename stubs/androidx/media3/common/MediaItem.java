@@ -7,6 +7,7 @@ public final class MediaItem {
     public static final class Builder {
         public Builder() {}
         public Builder setUri(String uri) { return this; }
+        public Builder setMediaId(String mediaId) { return this; }
         public Builder setMimeType(String mimeType) { return this; }
         public MediaItem build() { return null; }
     }

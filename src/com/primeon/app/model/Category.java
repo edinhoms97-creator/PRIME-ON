@@ -7,6 +7,8 @@ public class Category {
     public final String id;
     public final String name;
     public int count;
+    /** Protected category (panel "is_adult" flag or adult name): shown with the yellow key. */
+    public boolean locked;
 
     public Category(String id, String name) {
         this.id = id == null ? "" : id;

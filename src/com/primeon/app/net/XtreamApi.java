@@ -215,7 +215,9 @@ public class XtreamApi {
             if (name.length() == 0) {
                 continue;
             }
-            out.add(new Category(id, name));
+            Category category = new Category(id, name);
+            category.locked = "1".equals(Json.str(o, "is_adult")) || isAdultName(name);
+            out.add(category);
         }
         return out;
     }
@@ -234,6 +236,7 @@ public class XtreamApi {
             s.categoryId = Json.str(o, "category_id");
             s.extension = Json.str(o, "container_extension");
             s.rating = Texts.rating(Json.str(o, "rating"));
+            s.year = Texts.year(Json.str(o, "year"));
             s.added = Json.longer(o, "added", 0);
             s.type = type;
             if (s.id != 0 && s.name.length() > 0) {
@@ -241,6 +244,14 @@ public class XtreamApi {
             }
         }
         return out;
+    }
+
+    /** Adult / protected categories are marked with the yellow key in the category panel. */
+    public static boolean isAdultName(String name) {
+        String n = Texts.fold(name);
+        return n.contains("adult") || n.contains("xxx") || n.contains("+18") || n.contains("18+")
+                || n.contains("porn") || n.contains("sexo") || n.contains("erotic")
+                || n.contains("hentai");
     }
 
     public static List<Series> parseSeries(String json) throws JSONException {

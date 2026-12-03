@@ -8,20 +8,22 @@ import android.widget.BaseAdapter;
 import java.util.ArrayList;
 import java.util.List;
 
-/** Grid adapter shared by Movies, Series, Search and the folder browser. */
+/** Grid adapter shared by the channels, movies, series, episodes and search grids. */
 public class PosterAdapter extends BaseAdapter {
 
     public interface OnClick {
         void onClick(PosterItem item);
+
+        void onLongClick(PosterItem item);
     }
 
-    private static final int TYPE_BUTTON = 0;
-    private static final int TYPE_CHANNEL = 1;
-    private static final int TYPE_POSTER = 2;
+    private static final int TYPE_CHANNEL = 0;
+    private static final int TYPE_POSTER = 1;
 
     private final Context context;
     private final List<PosterItem> items = new ArrayList<PosterItem>();
     private final OnClick listener;
+    private int cardWidthPx;
 
     public PosterAdapter(Context context, OnClick listener) {
         this.context = context;
@@ -40,6 +42,14 @@ public class PosterAdapter extends BaseAdapter {
         return items;
     }
 
+    /** Width of one grid column in pixels (decides the card height). */
+    public void setCardWidthPx(int widthPx) {
+        if (widthPx > 0 && widthPx != cardWidthPx) {
+            cardWidthPx = widthPx;
+            notifyDataSetChanged();
+        }
+    }
+
     public int getCount() {
         return items.size();
     }
@@ -54,44 +64,41 @@ public class PosterAdapter extends BaseAdapter {
 
     @Override
     public int getViewTypeCount() {
-        return 3;
+        return 2;
     }
 
     @Override
     public int getItemViewType(int position) {
         int kind = items.get(position).kind;
-        if (kind == PosterItem.KIND_BUTTON) {
-            return TYPE_BUTTON;
-        }
-        if (kind == PosterItem.KIND_CHANNEL) {
-            return TYPE_CHANNEL;
-        }
-        return TYPE_POSTER;
+        return kind == PosterItem.KIND_CHANNEL || kind == PosterItem.KIND_EPISODE
+                ? TYPE_CHANNEL : TYPE_POSTER;
     }
 
     public View getView(int position, View convertView, ViewGroup parent) {
         PosterItem item = items.get(position);
         Cards.Card card;
+        int type = getItemViewType(position);
         if (convertView == null) {
-            if (item.kind == PosterItem.KIND_BUTTON) {
-                card = Cards.button(context, item.title);
-            } else if (item.kind == PosterItem.KIND_CHANNEL) {
-                card = Cards.channel(context);
-            } else {
-                card = Cards.poster(context);
-            }
+            card = type == TYPE_CHANNEL ? Cards.channel(context) : Cards.poster(context);
             convertView = card.root;
             convertView.setTag(card);
         } else {
             card = (Cards.Card) convertView.getTag();
         }
-        Cards.bind(card, item.title, item.image, item.rating, item.tag);
+        Cards.bind(card, item, cardWidthPx);
         final PosterItem clicked = item;
         Cards.clickable(card, new View.OnClickListener() {
             public void onClick(View v) {
                 if (listener != null) {
                     listener.onClick(clicked);
                 }
+            }
+        }, new View.OnLongClickListener() {
+            public boolean onLongClick(View v) {
+                if (listener != null) {
+                    listener.onLongClick(clicked);
+                }
+                return true;
             }
         });
         return convertView;

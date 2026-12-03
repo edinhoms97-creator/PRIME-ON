@@ -11,5 +11,7 @@ public interface ExoPlayer extends Player {
         public ExoPlayer build() { return null; }
         public Builder setMediaSourceFactory(MediaSource.Factory factory) { return this; }
         public Builder setHandleAudioBecomingNoisy(boolean handle) { return this; }
+        public Builder setSeekBackIncrementMs(long seekBackIncrementMs) { return this; }
+        public Builder setSeekForwardIncrementMs(long seekForwardIncrementMs) { return this; }
     }
 }

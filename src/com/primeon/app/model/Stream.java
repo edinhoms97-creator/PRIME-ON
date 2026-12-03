@@ -12,6 +12,7 @@ public class Stream {
     public String categoryId = "";
     public String extension = "";
     public String rating = "";
+    public String year = "";
     public long added;
     public int type = TYPE_LIVE;
 }

@@ -2,6 +2,10 @@ package com.primeon.app.net;
 
 import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
+import android.graphics.Canvas;
+import android.graphics.Color;
+import android.graphics.Paint;
+import android.graphics.RectF;
 import android.os.Handler;
 import android.os.Looper;
 import android.util.LruCache;
@@ -75,6 +79,104 @@ public final class ImageLoader {
                 });
             }
         });
+    }
+
+    /**
+     * Loads a hero backdrop. Landscape covers are shown sharp; portrait posters are blurred
+     * so they can fill the 16:9 hero area without looking stretched.
+     */
+    public static void loadBackdrop(final ImageView view, final String url) {
+        if (view == null) {
+            return;
+        }
+        if (url == null || url.length() == 0) {
+            view.setTag(null);
+            view.setImageDrawable(null);
+            return;
+        }
+        String key = url + "#bg";
+        view.setTag(key);
+        Bitmap cached = CACHE.get(key);
+        if (cached != null) {
+            view.setImageBitmap(cached);
+            return;
+        }
+        view.setImageDrawable(null);
+        POOL.execute(new Runnable() {
+            public void run() {
+                final Bitmap source = download(url, 640);
+                if (source == null) {
+                    return;
+                }
+                final Bitmap bitmap = source.getHeight() > source.getWidth() * 1.1f
+                        ? blur(source) : source;
+                CACHE.put(key, bitmap);
+                MAIN.post(new Runnable() {
+                    public void run() {
+                        if (key.equals(view.getTag())) {
+                            view.setImageBitmap(bitmap);
+                        }
+                    }
+                });
+            }
+        });
+    }
+
+    /** Cheap blur: strong down-scale, three box passes, then up-scale to a 16:9 canvas. */
+    private static Bitmap blur(Bitmap source) {
+        int w = Math.max(8, source.getWidth() / 16);
+        int h = Math.max(8, source.getHeight() / 16);
+        Bitmap small = Bitmap.createScaledBitmap(source, w, h, true);
+        for (int pass = 0; pass < 3; pass++) {
+            small = boxBlur(small);
+        }
+        int outW = 640;
+        int outH = 360;
+        Bitmap out = Bitmap.createBitmap(outW, outH, Bitmap.Config.RGB_565);
+        Canvas canvas = new Canvas(out);
+        canvas.drawColor(Color.BLACK);
+        float scale = Math.max(outW / (float) small.getWidth(), outH / (float) small.getHeight());
+        float dw = small.getWidth() * scale;
+        float dh = small.getHeight() * scale;
+        Paint paint = new Paint(Paint.FILTER_BITMAP_FLAG);
+        canvas.drawBitmap(small, null, new RectF((outW - dw) / 2f, (outH - dh) / 2f,
+                (outW + dw) / 2f, (outH + dh) / 2f), paint);
+        return out;
+    }
+
+    private static Bitmap boxBlur(Bitmap src) {
+        int w = src.getWidth();
+        int h = src.getHeight();
+        int[] in = new int[w * h];
+        int[] out = new int[w * h];
+        src.getPixels(in, 0, w, 0, 0, w, h);
+        for (int y = 0; y < h; y++) {
+            for (int x = 0; x < w; x++) {
+                int r = 0;
+                int g = 0;
+                int b = 0;
+                int n = 0;
+                for (int dy = -1; dy <= 1; dy++) {
+                    int yy = y + dy;
+                    if (yy < 0 || yy >= h) {
+                        continue;
+                    }
+                    for (int dx = -1; dx <= 1; dx++) {
+                        int xx = x + dx;
+                        if (xx < 0 || xx >= w) {
+                            continue;
+                        }
+                        int c = in[yy * w + xx];
+                        r += (c >> 16) & 0xFF;
+                        g += (c >> 8) & 0xFF;
+                        b += c & 0xFF;
+                        n++;
+                    }
+                }
+                out[y * w + x] = 0xFF000000 | ((r / n) << 16) | ((g / n) << 8) | (b / n);
+            }
+        }
+        return Bitmap.createBitmap(out, w, h, Bitmap.Config.ARGB_8888);
     }
 
     private static Bitmap download(String url, int targetPx) {

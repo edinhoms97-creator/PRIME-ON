@@ -1,59 +1,71 @@
 package com.primeon.app.ui;
 
-import android.graphics.Color;
 import android.graphics.drawable.ColorDrawable;
-import android.text.Editable;
-import android.text.TextWatcher;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.EditText;
 import android.widget.FrameLayout;
 import android.widget.GridView;
-import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.TextView;
 
-import androidx.media3.common.MimeTypes;
-
-import com.primeon.app.App;
+import com.primeon.app.model.Category;
+import com.primeon.app.model.Favorites;
+import com.primeon.app.model.Media;
 import com.primeon.app.model.Profile;
 import com.primeon.app.model.Series;
+import com.primeon.app.model.Settings;
 import com.primeon.app.model.Stream;
 import com.primeon.app.net.Repository;
 import com.primeon.app.util.Texts;
 
 import java.util.ArrayList;
+import java.util.Collections;
+import java.util.HashSet;
 import java.util.List;
+import java.util.Set;
 
-/** Global search across movies, series and live channels. */
-public class SearchPage extends Page implements PosterAdapter.OnClick {
-
-    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
-    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
-    private static final int MAX_RESULTS = 400;
+/**
+ * Global search across movies, series and live channels, in the same shell as the
+ * catalogue: filter rows on the left, result grid on the right.
+ */
+public class SearchPage extends Page implements CategoryPanel.Listener, PosterAdapter.OnClick,
+        ContentHeader.Listener {
 
     private static final int FILTER_ALL = 0;
     private static final int FILTER_MOVIES = 1;
     private static final int FILTER_SERIES = 2;
     private static final int FILTER_CHANNELS = 3;
-    private static final String[] FILTER_LABELS = {"TODOS", "FILMES", "SÉRIES", "CANAIS"};
+    private static final String[] FILTER_NAMES = {"TUDO", "FILMES", "SÉRIES", "CANAIS"};
+    private static final int MAX_RESULTS = 300;
+    private static final int MIN_QUERY = 2;
+
+    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
 
     private final FrameLayout body;
-    private final FrameLayout gridFrame;
-    private final EditText input;
-    private final TextView[] chips = new TextView[FILTER_LABELS.length];
-    private final TextView summary;
+    private final CategoryPanel sidebar;
+    private final ContentHeader header;
     private final GridView grid;
     private final PosterAdapter adapter;
-
+    private final TextView empty;
+    private final List<Category> filters = new ArrayList<Category>();
+    private final List<Category> liveCategories = new ArrayList<Category>();
+    private final List<Category> vodCategories = new ArrayList<Category>();
+    private final List<Category> seriesCategories = new ArrayList<Category>();
+    private final Set<String> hidden = new HashSet<String>();
     private final List<Stream> live = new ArrayList<Stream>();
     private final List<Stream> movies = new ArrayList<Stream>();
     private final List<Series> series = new ArrayList<Series>();
+    private String[] liveFolded = new String[0];
+    private String[] moviesFolded = new String[0];
+    private String[] seriesFolded = new String[0];
 
+    private Favorites favorites;
     private String profileId = "";
     private boolean loaded;
     private boolean loading;
+    private int pending;
+    private String error;
     private int filter = FILTER_ALL;
     private String query = "";
 
@@ -63,109 +75,68 @@ public class SearchPage extends Page implements PosterAdapter.OnClick {
         body = new FrameLayout(home);
         addView(body, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        LinearLayout column = Ui.column(home);
-        body.addView(column, new FrameLayout.LayoutParams(MATCH, MATCH));
+        LinearLayout row = Ui.row(home);
+        row.setGravity(Gravity.TOP);
+        body.addView(row, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        LinearLayout searchRow = Ui.row(home);
-        searchRow.setBackground(Ui.shape(Ui.FIELD, 6, 0, 0));
-        LinearLayout.LayoutParams searchParams = Ui.lp(MATCH, Ui.px(38));
-        Ui.margins(searchParams, 12, 6, 12, 6);
-        searchRow.setLayoutParams(searchParams);
-        ImageView icon = new ImageView(home);
-        icon.setImageDrawable(new IconDrawable(IconDrawable.SEARCH, Ui.TEXT_DIM, Ui.px(1.8f)));
-        LinearLayout.LayoutParams iconParams = Ui.lp(Ui.px(34), Ui.px(34));
-        iconParams.leftMargin = Ui.px(4);
-        searchRow.addView(icon, iconParams);
-        input = new EditText(home);
-        input.setHint("Buscar em tudo: filmes, séries e canais");
-        input.setHintTextColor(Ui.TEXT_FAINT);
-        input.setTextColor(Ui.TEXT);
-        input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(13));
-        input.setSingleLine(true);
-        input.setBackgroundColor(0x00000000);
-        input.setPadding(0, 0, Ui.px(8), 0);
-        input.addTextChangedListener(new TextWatcher() {
-            public void beforeTextChanged(CharSequence s, int start, int count, int after) {
-            }
+        sidebar = new CategoryPanel(home, "BUSCA", false, this);
+        row.addView(sidebar, Ui.lp(Ui.px(CategoryPanel.WIDTH), MATCH));
 
-            public void onTextChanged(CharSequence s, int start, int before, int count) {
-            }
+        FrameLayout right = new FrameLayout(home);
+        row.addView(right, Ui.lp(0, MATCH, 1f));
+        right.addView(Backdrop.view(home), new FrameLayout.LayoutParams(MATCH, MATCH));
 
-            public void afterTextChanged(Editable s) {
-                query = s == null ? "" : s.toString();
-                rebuild();
-            }
-        });
-        searchRow.addView(input, Ui.lp(0, MATCH, 1f));
-        column.addView(searchRow);
+        LinearLayout content = Ui.column(home);
+        right.addView(content, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        LinearLayout chipRow = Ui.row(home);
-        LinearLayout.LayoutParams chipRowParams = Ui.lp(MATCH, Ui.px(34));
-        Ui.margins(chipRowParams, 12, 0, 12, 6);
-        chipRow.setLayoutParams(chipRowParams);
-        for (int i = 0; i < FILTER_LABELS.length; i++) {
-            final int index = i;
-            TextView chip = Ui.label(home, FILTER_LABELS[i], 11, Ui.TEXT, true);
-            chip.setGravity(Gravity.CENTER);
-            chip.setPadding(Ui.px(12), Ui.px(6), Ui.px(12), Ui.px(6));
-            chip.setBackground(Ui.navBackground());
-            chip.setFocusable(true);
-            chip.setFocusableInTouchMode(false);
-            chip.setClickable(true);
-            chip.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    filter = index;
-                    updateChips();
-                    rebuild();
-                }
-            });
-            LinearLayout.LayoutParams chipParams = Ui.lp(WRAP, WRAP);
-            chipParams.rightMargin = Ui.px(6);
-            chipRow.addView(chip, chipParams);
-            chips[i] = chip;
-        }
-        summary = Ui.label(home, "", 11, Ui.TEXT_DIM, false);
-        Ui.ellipsize(summary, 1);
-        LinearLayout.LayoutParams summaryParams = Ui.lp(0, WRAP, 1f);
-        summaryParams.leftMargin = Ui.px(6);
-        chipRow.addView(summary, summaryParams);
-        column.addView(chipRow);
-        updateChips();
+        header = new ContentHeader(home, "Busca", IconDrawable.SEARCH, this);
+        header.setMenuVisible(false);
+        content.addView(header, Ui.lp(MATCH, Ui.px(ContentHeader.HEIGHT)));
 
         adapter = new PosterAdapter(home, this);
         grid = new GridView(home);
         grid.setAdapter(adapter);
-        grid.setNumColumns(8);
+        grid.setNumColumns(5);
+        grid.setStretchMode(GridView.NO_STRETCH);
         grid.setSelector(new ColorDrawable(0x00000000));
-        grid.setVerticalSpacing(Ui.px(8));
-        grid.setHorizontalSpacing(Ui.px(8));
-        grid.setPadding(Ui.px(12), 0, Ui.px(12), Ui.px(12));
+        grid.setVerticalSpacing(Ui.px(7));
+        grid.setHorizontalSpacing(Ui.px(7.2f));
+        grid.setPadding(Ui.px(1), 0, Ui.px(7.5f), Ui.px(7));
         grid.setClipToPadding(false);
         grid.setFocusable(false);
         grid.setFocusableInTouchMode(false);
-        gridFrame = new FrameLayout(home);
-        column.addView(gridFrame, Ui.lp(MATCH, 0, 1f));
-        gridFrame.addView(grid, new FrameLayout.LayoutParams(MATCH, MATCH));
-    }
+        grid.setVerticalScrollBarEnabled(false);
+        int spacing = Ui.px(7.2f);
+        int columnWidth = (Ui.px(640 - CategoryPanel.WIDTH) - Ui.px(8.5f) - 4 * spacing) / 5;
+        grid.setColumnWidth(columnWidth);
+        adapter.setCardWidthPx(columnWidth);
+        content.addView(grid, Ui.lp(MATCH, 0, 1f));
 
-    /** The status overlay only covers the results, so the search field stays usable. */
-    protected FrameLayout body() {
-        return gridFrame;
-    }
+        empty = Ui.label(home, "", 11, Ui.TEXT_DIM, false);
+        empty.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams emptyParams = new FrameLayout.LayoutParams(MATCH, MATCH);
+        emptyParams.topMargin = Ui.px(ContentHeader.HEIGHT);
+        right.addView(empty, emptyParams);
 
-    private void updateChips() {
-        for (int i = 0; i < chips.length; i++) {
-            chips[i].setSelected(i == filter);
-            chips[i].setTextColor(i == filter ? Color.WHITE : Ui.TEXT_DIM);
+        for (String name : FILTER_NAMES) {
+            filters.add(new Category(name, name));
         }
+        sidebar.setCategories(filters);
+    }
+
+    protected FrameLayout body() {
+        return body;
     }
 
     public void onShow() {
         bindProfile();
+        if (!header.isSearching()) {
+            header.showSearch();
+        }
         if (!loaded && !loading) {
             load();
         } else if (loaded) {
-            rebuild();
+            run();
         }
     }
 
@@ -175,156 +146,307 @@ public class SearchPage extends Page implements PosterAdapter.OnClick {
         live.clear();
         movies.clear();
         series.clear();
+        liveCategories.clear();
+        vodCategories.clear();
+        seriesCategories.clear();
         adapter.setItems(null);
+        favorites = null;
         bindProfile();
     }
 
     private void bindProfile() {
         Profile p = Repository.get(home).profile();
         String id = p == null ? "" : p.id;
-        if (!id.equals(profileId)) {
+        if (!id.equals(profileId) || favorites == null) {
             profileId = id;
+            favorites = new Favorites(home, id);
             loaded = false;
-            live.clear();
-            movies.clear();
-            series.clear();
-            adapter.setItems(null);
         }
     }
 
     private void load() {
         loading = true;
         setLoading(true);
-        final Repository repo = Repository.get(home);
-        final int[] pending = new int[]{3};
-        final String[] firstError = new String[1];
+        error = null;
+        Repository repo = Repository.get(home);
+        pending = 6;
+        repo.liveCategories(new Call<List<Category>>() {
+            public void onResult(List<Category> result) {
+                liveCategories.clear();
+                liveCategories.addAll(result);
+                pending--;
+                done();
+            }
 
-        Call<List<Stream>> liveCall = new Call<List<Stream>>() {
+            public void onError(String message) {
+                pending--;
+                done();
+            }
+        });
+        repo.vodCategories(new Call<List<Category>>() {
+            public void onResult(List<Category> result) {
+                vodCategories.clear();
+                vodCategories.addAll(result);
+                pending--;
+                done();
+            }
+
+            public void onError(String message) {
+                pending--;
+                done();
+            }
+        });
+        repo.seriesCategories(new Call<List<Category>>() {
+            public void onResult(List<Category> result) {
+                seriesCategories.clear();
+                seriesCategories.addAll(result);
+                pending--;
+                done();
+            }
+
+            public void onError(String message) {
+                pending--;
+                done();
+            }
+        });
+        repo.liveStreams(new Call<List<Stream>>() {
             public void onResult(List<Stream> result) {
                 live.clear();
                 live.addAll(result);
-                done(pending, firstError);
+                pending--;
+                done();
             }
 
             public void onError(String message) {
-                note(firstError, message);
-                done(pending, firstError);
+                error = message;
+                pending--;
+                done();
             }
-        };
-        Call<List<Stream>> movieCall = new Call<List<Stream>>() {
+        });
+        repo.vodStreams(new Call<List<Stream>>() {
             public void onResult(List<Stream> result) {
                 movies.clear();
                 movies.addAll(result);
-                done(pending, firstError);
+                pending--;
+                done();
             }
 
             public void onError(String message) {
-                note(firstError, message);
-                done(pending, firstError);
+                error = message;
+                pending--;
+                done();
             }
-        };
-        Call<List<Series>> seriesCall = new Call<List<Series>>() {
+        });
+        repo.series(new Call<List<Series>>() {
             public void onResult(List<Series> result) {
                 series.clear();
                 series.addAll(result);
-                done(pending, firstError);
+                pending--;
+                done();
             }
 
             public void onError(String message) {
-                note(firstError, message);
-                done(pending, firstError);
+                error = message;
+                pending--;
+                done();
             }
-        };
-
-        repo.liveStreams(liveCall);
-        repo.vodStreams(movieCall);
-        repo.series(seriesCall);
+        });
     }
 
-    private static void note(String[] firstError, String message) {
-        if (firstError[0] == null) {
-            firstError[0] = message;
-        }
-    }
-
-    private void done(int[] pending, String[] firstError) {
-        pending[0]--;
-        if (pending[0] > 0) {
+    private void done() {
+        if (pending > 0) {
             return;
         }
         loading = false;
-        loaded = true;
-        clearStatus();
-        if (firstError[0] != null) {
-            toast(firstError[0]);
+        if (error != null) {
+            setError(error, new View.OnClickListener() {
+                public void onClick(View v) {
+                    load();
+                }
+            });
+            return;
         }
-        rebuild();
+        clearStatus();
+        new Thread(new Runnable() {
+            public void run() {
+                final String[] a = fold(live);
+                final String[] b = fold(movies);
+                final String[] c = foldSeries(series);
+                home.runOnUiThread(new Runnable() {
+                    public void run() {
+                        liveFolded = a;
+                        moviesFolded = b;
+                        seriesFolded = c;
+                        indexHidden();
+                        loaded = true;
+                        run();
+                    }
+                });
+            }
+        }, "primeon-search").start();
     }
 
-    private void rebuild() {
+    private static String[] fold(List<Stream> list) {
+        String[] out = new String[list.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = Texts.fold(list.get(i).name);
+        }
+        return out;
+    }
+
+    private static String[] foldSeries(List<Series> list) {
+        String[] out = new String[list.size()];
+        for (int i = 0; i < out.length; i++) {
+            out[i] = Texts.fold(list.get(i).name);
+        }
+        return out;
+    }
+
+    private void indexHidden() {
+        hidden.clear();
+        if (!Settings.hideAdult(home)) {
+            return;
+        }
+        for (Category c : liveCategories) {
+            if (c.locked) {
+                hidden.add("l:" + c.id);
+            }
+        }
+        for (Category c : vodCategories) {
+            if (c.locked) {
+                hidden.add("m:" + c.id);
+            }
+        }
+        for (Category c : seriesCategories) {
+            if (c.locked) {
+                hidden.add("s:" + c.id);
+            }
+        }
+    }
+
+    private void run() {
         if (!loaded) {
             return;
         }
-        String trimmed = query == null ? "" : query.trim();
-        if (trimmed.length() == 0) {
-            adapter.setItems(null);
-            summary.setText("");
-            setMessage("Digite o nome de um filme, série ou canal para pesquisar.");
-            return;
-        }
-        clearStatus();
+        String needle = Texts.fold(query);
         List<PosterItem> items = new ArrayList<PosterItem>();
-        if (filter == FILTER_ALL || filter == FILTER_MOVIES) {
-            for (Stream s : movies) {
-                if (items.size() >= MAX_RESULTS) {
-                    break;
+        int movieCount = 0;
+        int seriesCount = 0;
+        int channelCount = 0;
+        if (needle.length() >= MIN_QUERY) {
+            if (filter == FILTER_ALL || filter == FILTER_MOVIES) {
+                for (int i = 0; i < movies.size(); i++) {
+                    if (!moviesFolded[i].contains(needle)
+                            || hidden.contains("m:" + movies.get(i).categoryId)) {
+                        continue;
+                    }
+                    movieCount++;
+                    if (items.size() < MAX_RESULTS) {
+                        Stream s = movies.get(i);
+                        PosterItem item = new PosterItem(PosterItem.KIND_MOVIE, s.name, s.icon,
+                                s.rating, s);
+                        item.favorite = favorites.has(Favorites.key("m", s.id));
+                        items.add(item);
+                    }
                 }
-                if (Texts.contains(s.name, trimmed)) {
-                    items.add(new PosterItem(PosterItem.KIND_MOVIE, s.name, s.icon, s.rating, "FILME", s));
+            }
+            if (filter == FILTER_ALL || filter == FILTER_SERIES) {
+                for (int i = 0; i < series.size(); i++) {
+                    if (!seriesFolded[i].contains(needle)
+                            || hidden.contains("s:" + series.get(i).categoryId)) {
+                        continue;
+                    }
+                    seriesCount++;
+                    if (items.size() < MAX_RESULTS) {
+                        Series s = series.get(i);
+                        PosterItem item = new PosterItem(PosterItem.KIND_SERIES, s.name, s.cover,
+                                s.rating, s);
+                        item.favorite = favorites.has(Favorites.key("s", s.id));
+                        items.add(item);
+                    }
+                }
+            }
+            if (filter == FILTER_ALL || filter == FILTER_CHANNELS) {
+                for (int i = 0; i < live.size(); i++) {
+                    if (!liveFolded[i].contains(needle)
+                            || hidden.contains("l:" + live.get(i).categoryId)) {
+                        continue;
+                    }
+                    channelCount++;
+                    if (items.size() < MAX_RESULTS) {
+                        Stream s = live.get(i);
+                        PosterItem item = new PosterItem(PosterItem.KIND_CHANNEL, s.name, s.icon,
+                                "", s);
+                        item.favorite = favorites.has(Favorites.key("l", s.id));
+                        items.add(item);
+                    }
                 }
             }
         }
-        if (filter == FILTER_ALL || filter == FILTER_SERIES) {
-            for (Series s : series) {
-                if (items.size() >= MAX_RESULTS) {
-                    break;
-                }
-                if (Texts.contains(s.name, trimmed)) {
-                    items.add(new PosterItem(PosterItem.KIND_SERIES, s.name, s.cover, s.rating, "SÉRIE", s));
-                }
-            }
-        }
-        if (filter == FILTER_ALL || filter == FILTER_CHANNELS) {
-            for (Stream s : live) {
-                if (items.size() >= MAX_RESULTS) {
-                    break;
-                }
-                if (Texts.contains(s.name, trimmed)) {
-                    items.add(new PosterItem(PosterItem.KIND_CHANNEL, s.name, s.icon, "", "CANAL", s));
-                }
-            }
-        }
+        filters.get(FILTER_ALL).count = movieCount + seriesCount + channelCount;
+        filters.get(FILTER_MOVIES).count = movieCount;
+        filters.get(FILTER_SERIES).count = seriesCount;
+        filters.get(FILTER_CHANNELS).count = channelCount;
+        sidebar.updateCategories(filters);
+        sidebar.setSelected(filter);
+
         adapter.setItems(items);
-        summary.setText(items.size() + (items.size() == 1 ? " resultado" : " resultados"));
-        if (items.isEmpty()) {
-            setMessage("Nenhum resultado para \"" + trimmed + "\".");
+        header.setTitle(needle.length() > 0 ? "\"" + query.trim() + "\"" : "BUSCA", false);
+        String message = null;
+        if (needle.length() < MIN_QUERY) {
+            message = "Digite o nome de um filme, série ou canal.";
+        } else if (items.isEmpty()) {
+            message = "Nenhum resultado para \"" + query.trim() + "\".";
         }
-        Ui.focusFirst(grid);
+        empty.setText(message == null ? "" : message);
+        empty.setVisibility(message == null ? View.GONE : View.VISIBLE);
+    }
+
+    // ------------------------------------------------------------------ callbacks
+
+    public void onCategory(int index) {
+        filter = index;
+        sidebar.setSelected(index);
+        run();
+    }
+
+    public void onBackPressed() {
+        home.goHome();
+    }
+
+    public void onClosePressed() {
+        home.goHome();
+    }
+
+    public boolean onBack() {
+        if (header.isSearching()) {
+            header.hideSearch();
+            return true;
+        }
+        return false;
+    }
+
+    public void onQueryChanged(String text) {
+        query = text == null ? "" : text;
+        run();
+    }
+
+    public void onMenu() {
+    }
+
+    public void onList() {
     }
 
     public void onClick(PosterItem item) {
-        Repository repo = Repository.get(home);
         if (item.kind == PosterItem.KIND_SERIES) {
             home.openSeries((Series) item.ref);
         } else if (item.kind == PosterItem.KIND_CHANNEL) {
-            Stream s = (Stream) item.ref;
-            home.play(repo.api().liveUrl(s.id, s.extension), s.name, MimeTypes.VIDEO_MP2T, null, true);
+            home.play(Collections.singletonList(home.liveMedia((Stream) item.ref)), 0);
         } else {
-            Stream s = (Stream) item.ref;
-            String ext = s.extension.length() == 0 ? "mp4" : s.extension.toLowerCase();
-            String mime = "m3u8".equals(ext) ? MimeTypes.APPLICATION_M3U8 : null;
-            String key = App.KEY_RESUME_PREFIX + profileId + ":m:" + s.id;
-            home.play(repo.api().vodUrl(s.id, ext), s.name, mime, key, false);
+            home.play(Collections.singletonList(home.movieMedia((Stream) item.ref)), 0);
         }
+    }
+
+    public void onLongClick(PosterItem item) {
     }
 }
