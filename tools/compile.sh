@@ -2,7 +2,7 @@
 # Compiles the PRIME ON sources (Java 8, no lambdas) and converts them to classes.dex.
 set -euo pipefail
 cd "$(dirname "$0")/.."
-export JAVA_HOME="$PWD/.toolchain/py/jdk4py/java-runtime"
+export JAVA_HOME="${PRIMEON_JAVA_HOME:-$PWD/.toolchain/py/jdk4py/java-runtime}"
 JAVAC="$JAVA_HOME/bin/java -cp .toolchain/javac/tools.jar com.sun.tools.javac.Main"
 BOOT=".toolchain/android-sdk/android-28.jar"
 rm -rf build/classes-stubs build/classes-app build/dex

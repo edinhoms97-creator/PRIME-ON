@@ -14,6 +14,14 @@ from PIL import Image, ImageDraw, ImageFont
 
 FONT_BOLD = "/usr/share/fonts/truetype/dejavu/DejaVuSans-Bold.ttf"
 
+
+def bold_font(size):
+    """DejaVu Sans Bold when the system has it (it is part of the GitHub runner image),
+    otherwise Pillow's built-in font so the build never depends on a system package."""
+    if os.path.exists(FONT_BOLD):
+        return ImageFont.truetype(FONT_BOLD, size)
+    return ImageFont.load_default()
+
 TOP = (46, 77, 255)
 BOTTOM = (10, 20, 102)
 WHITE = (255, 255, 255, 255)
@@ -98,7 +106,7 @@ def banner(width, height):
     available = width - text_x - int(height * 0.14)
     font_size = int(height * 0.30)
     while font_size > 8:
-        font = ImageFont.truetype(FONT_BOLD, font_size)
+        font = bold_font(font_size)
         bbox = d.textbbox((0, 0), "PRIME ON", font=font)
         if bbox[2] - bbox[0] <= available:
             break

@@ -286,6 +286,16 @@ def remove_paid_code():
             log("removed " + rel)
 
 
+def remove_previous_app():
+    """When the base is a PRIME ON APK (a CI build starts from the latest release),
+    drop the app classes it carries: they are always rebuilt from src/."""
+    for d in sorted(os.listdir(APP)):
+        path = os.path.join(APP, d, "com", "primeon")
+        if d.startswith("smali") and os.path.isdir(path):
+            rm(path)
+            log("removed previous app classes: " + d + "/com/primeon")
+
+
 def smali_layout_refs():
     dirs = [os.path.join(APP, d) for d in sorted(os.listdir(APP)) if d.startswith("smali")]
     out = subprocess.run(
@@ -691,10 +701,13 @@ def patch_values():
     new = ('<style name="Theme.IPTV" parent="@style/Base.Theme.IPTV">\n'
            '        <item name="android:windowBackground">@color/primeon_window_background</item>\n'
            '    </style>')
-    if old not in text:
+    if old in text:
+        text = text.replace(old, new)
+    elif 'name="Theme.IPTV"' not in text or "primeon_window_background" not in text:
         raise SystemExit("Theme.IPTV not found in styles.xml")
+    # else: the base is already a PRIME ON APK and the theme is patched
     with open(styles, "w", encoding="utf-8") as f:
-        f.write(text.replace(old, new))
+        f.write(text)
     log("app name, window background and theme updated")
 
 
@@ -707,6 +720,7 @@ def install_logo():
 
 def main():
     remove_paid_code()
+    remove_previous_app()
     prune_broken_classes()
     stub_missing_classes()
     prune_layouts()

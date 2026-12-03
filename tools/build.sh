@@ -10,11 +10,13 @@
 set -euo pipefail
 cd "$(dirname "$0")/.."
 
-export JAVA_HOME="$PWD/.toolchain/py/jdk4py/java-runtime"
+export JAVA_HOME="${PRIMEON_JAVA_HOME:-$PWD/.toolchain/py/jdk4py/java-runtime}"
 JAVA="$JAVA_HOME/bin/java"
 JAVAC="$JAVA -cp .toolchain/javac/tools.jar com.sun.tools.javac.Main"
 APKTOOL="$JAVA -Xmx2g -jar .toolchain/apktool2/apktool.jar"
 FRAMEWORK="-p .toolchain/framework"
+# APK the build starts from: the reference APK, or the previous PRIME ON release on CI
+BASE_APK="${BASE_APK:-work/xapk/base.apk}"
 BOOT=".toolchain/android-sdk/android-28.jar"
 KEYSTORE=".toolchain/keys/primeon.jks"
 PASSFILE=".toolchain/keys/keystore.pass"
@@ -29,9 +31,9 @@ mkdir -p build dist
 echo "== 1/8 compiling sources"
 ./tools/compile.sh >/dev/null
 
-echo "== 2/8 decoding reference APK"
+echo "== 2/8 decoding base APK ($BASE_APK)"
 rm -rf work/app
-$APKTOOL d -f $FRAMEWORK -o work/app work/xapk/base.apk >/dev/null
+$APKTOOL d -f $FRAMEWORK -o work/app "$BASE_APK" >/dev/null
 
 echo "== 3/8 removing paid parts, writing manifest and logo"
 python3 tools/prepare.py work/app
@@ -54,6 +56,19 @@ echo "== 7/8 packing"
 python3 tools/pack.py build/primeon-raw.apk build/final-dex build/primeon-unsigned.apk
 
 echo "== 8/8 signing"
+if [ "${SKIP_SIGN:-0}" = "1" ]; then
+  echo "signing skipped (SKIP_SIGN=1): build/primeon-unsigned.apk"
+  ls -la build/primeon-unsigned.apk
+  exit 0
+fi
+if [ ! -f "$KEYSTORE" ] && [ -n "${PRIMEON_KEYSTORE_B64:-}" ]; then
+  # CI: the key comes from the repository secrets, never from the repository
+  mkdir -p .toolchain/keys
+  printf '%s' "$PRIMEON_KEYSTORE_B64" | base64 -d > "$KEYSTORE"
+  printf '%s' "${PRIMEON_KEYSTORE_PASS:?PRIMEON_KEYSTORE_B64 is set but PRIMEON_KEYSTORE_PASS is not}" > "$PASSFILE"
+  chmod 600 "$PASSFILE"
+  echo "restored keystore from PRIMEON_KEYSTORE_B64"
+fi
 if [ ! -f "$KEYSTORE" ]; then
   mkdir -p .toolchain/keys
   PASS=$(head -c 32 /dev/urandom | base64 | tr -dc 'A-Za-z0-9' | head -c 28)
