@@ -17,6 +17,7 @@ public final class C {
 
     public static final int INDEX_UNSET = -1;
     public static final int LENGTH_UNSET = -1;
+    public static final int RESULT_END_OF_INPUT = -1;
     public static final String LANGUAGE_UNDETERMINED = "und";
 
     private C() {}

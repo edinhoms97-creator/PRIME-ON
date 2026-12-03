@@ -100,6 +100,47 @@ public class XtreamApi {
         return streamUrl("series", episodeId, extension, "mp4");
     }
 
+    /**
+     * Addresses of a live channel, best first. Xtream servers answer the MPEG-TS output for
+     * every channel; the HLS playlist comes next (it is played through {@code HlsStream}) and
+     * the MP4 output last.
+     */
+    public List<String> liveUrls(int streamId, String extension) {
+        return urls("live", streamId, extension, new String[]{"ts", "m3u8", "mp4"}, false);
+    }
+
+    /** Addresses of a movie, best first: the container sent by the panel, then the usual ones. */
+    public List<String> vodUrls(int streamId, String extension) {
+        return urls("movie", streamId, extension, new String[]{"mp4", "mkv", "m3u8"}, true);
+    }
+
+    /** Addresses of an episode, best first (see {@link #vodUrls}). */
+    public List<String> episodeUrls(int episodeId, String extension) {
+        return urls("series", episodeId, extension, new String[]{"mp4", "mkv", "m3u8"}, true);
+    }
+
+    private List<String> urls(String kind, int id, String extension, String[] fallback,
+                              boolean extensionFirst) {
+        List<String> out = new ArrayList<String>();
+        String ext = extension == null ? "" : extension.trim().toLowerCase(Locale.US);
+        if (extensionFirst && ext.length() > 0) {
+            out.add(streamUrl(kind, id, ext, ""));
+        }
+        for (int i = 0; i < fallback.length; i++) {
+            String url = streamUrl(kind, id, fallback[i], "");
+            if (!out.contains(url)) {
+                out.add(url);
+            }
+        }
+        if (!extensionFirst && ext.length() > 0) {
+            String url = streamUrl(kind, id, ext, "");
+            if (!out.contains(url)) {
+                out.add(url);
+            }
+        }
+        return out;
+    }
+
     private String streamUrl(String kind, int id, String extension, String fallbackExt) {
         String ext = extension == null ? "" : extension.trim().toLowerCase();
         if (ext.length() == 0) {

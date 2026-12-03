@@ -35,7 +35,7 @@ import androidx.media3.common.Tracks;
 import androidx.media3.common.VideoSize;
 import androidx.media3.datasource.DefaultHttpDataSource;
 import androidx.media3.exoplayer.ExoPlayer;
-import androidx.media3.exoplayer.source.DefaultMediaSourceFactory;
+import androidx.media3.exoplayer.source.ProgressiveMediaSource;
 import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
@@ -44,6 +44,7 @@ import com.primeon.app.model.WatchList;
 import com.primeon.app.model.History;
 import com.primeon.app.model.Media;
 import com.primeon.app.model.Settings;
+import com.primeon.app.net.HlsStream;
 
 import org.json.JSONArray;
 import org.json.JSONObject;
@@ -64,6 +65,10 @@ import java.util.Locale;
  * seek 10 s, the progress bar can be dragged by touch, the position is saved and resumed.
  * MENU (or a long press on OK, or the on-screen buttons) opens the options panel with audio
  * tracks, subtitles, quality / bitrate limit and the aspect modes Fit, Fill, Zoom, 16:9, 4:3.
+ * <p>
+ * Every item carries a list of addresses (the container the panel announced, then the usual
+ * Xtream outputs); the player moves to the next one by itself when a format fails or the
+ * server takes too long to answer. HLS playlists are played through {@link HlsStream}.
  * <p>
  * Nothing in this screen may close the app: the playlist is kept in memory and in a file (so
  * it survives a process restart), every call to the player is checked against its state and
@@ -86,8 +91,13 @@ public class PlayerActivity extends BaseActivity {
     private static final long BUFFER_TIMEOUT_MS = 25000L;
     private static final long STALL_TIMEOUT_MS = 15000L;
     private static final int MAX_RECONNECTS = 4;
+    /** A failure this soon after an address was opened means the format itself is refused. */
+    private static final long CANDIDATE_WINDOW_MS = 20000L;
+    /** An address that buffers for this long is dropped in favour of the next one. */
+    private static final long CANDIDATE_TIMEOUT_MS = 12000L;
     /** Upper bound of the playlist written to the cache (keeps the file small). */
     private static final int MAX_SAVED = 3000;
+    private static final String CACHE_VERSION = "v";
     private static final String PLAYLIST_FILE = "player_playlist.json";
     private static final String TAG = "PrimeOn";
 
@@ -128,6 +138,10 @@ public class PlayerActivity extends BaseActivity {
     private int maxBitrate = -1;
     private int aspectMode;
     private int reconnects;
+    /** Addresses of the current item, best first, and the one being played. */
+    private final List<String> candidates = new ArrayList<String>();
+    private int attempt;
+    private long attemptStartedAt;
     private int optionsSection;
     private long controlsUntil;
     private long infoUntil;
@@ -194,6 +208,10 @@ public class PlayerActivity extends BaseActivity {
                     bufferingSince = 0;
                     hideBuffer();
                     if (isLive) {
+                        if (System.currentTimeMillis() - attemptStartedAt < CANDIDATE_WINDOW_MS
+                                && nextCandidate("A transmissão encerrou. Tentando outro formato…")) {
+                            return;
+                        }
                         scheduleReconnect("A transmissão terminou. Reconectando…");
                     } else {
                         ended = true;
@@ -280,6 +298,10 @@ public class PlayerActivity extends BaseActivity {
                 }
                 int state = player.getPlaybackState();
                 if (state == Player.STATE_BUFFERING && bufferingSince > 0
+                        && now - bufferingSince > CANDIDATE_TIMEOUT_MS
+                        && attempt + 1 < candidates.size() && !reconnecting) {
+                    nextCandidate("O servidor demorou. Tentando outro formato…");
+                } else if (state == Player.STATE_BUFFERING && bufferingSince > 0
                         && now - bufferingSince > BUFFER_TIMEOUT_MS) {
                     scheduleReconnect("A conexão travou. Reconectando…");
                 } else if (state == Player.STATE_READY && player.getPlayWhenReady()
@@ -296,7 +318,7 @@ public class PlayerActivity extends BaseActivity {
     /** Opens the player with a playlist; the list is passed in memory, not through the Intent. */
     public static void start(Activity from, List<Media> playlist, int startIndex, String profile) {
         pendingPlaylist = playlist;
-        savePlaylist(from, playlist);
+        savePlaylist(from, playlist, startIndex);
         Intent intent = new Intent(from, PlayerActivity.class);
         intent.putExtra(EXTRA_INDEX, startIndex);
         intent.putExtra(EXTRA_PROFILE, profile);
@@ -315,14 +337,20 @@ public class PlayerActivity extends BaseActivity {
      * The playlist is also written to the cache, so the player can be rebuilt after the
      * process was restarted by the system (the Intent cannot carry thousands of channels).
      */
-    private static void savePlaylist(Context context, List<Media> playlist) {
+    private static void savePlaylist(Context context, List<Media> playlist, int startIndex) {
         try {
             if (playlist == null || context == null) {
                 return;
             }
+            // a very long list is cut around the item being played
+            int size = playlist.size();
+            int from = 0;
+            if (size > MAX_SAVED) {
+                from = Math.max(0, Math.min(size - MAX_SAVED, startIndex - MAX_SAVED / 2));
+            }
+            int count = Math.min(size - from, MAX_SAVED);
             JSONArray array = new JSONArray();
-            int count = Math.min(playlist.size(), MAX_SAVED);
-            for (int i = 0; i < count; i++) {
+            for (int i = from; i < from + count; i++) {
                 Media m = playlist.get(i);
                 if (m == null) {
                     continue;
@@ -334,14 +362,28 @@ public class PlayerActivity extends BaseActivity {
                 o.put("t", m.title == null ? "" : m.title);
                 o.put("s", m.subtitle == null ? "" : m.subtitle);
                 o.put("u", m.url == null ? "" : m.url);
+                JSONArray urls = new JSONArray();
+                if (m.urls != null) {
+                    for (int u = 0; u < m.urls.size(); u++) {
+                        String url = m.urls.get(u);
+                        if (url != null && url.length() > 0) {
+                            urls.put(url);
+                        }
+                    }
+                }
+                o.put("a", urls);
                 o.put("m", m.mime == null ? "" : m.mime);
                 o.put("g", m.image == null ? "" : m.image);
                 array.put(o);
             }
+            JSONObject root = new JSONObject();
+            root.put(CACHE_VERSION, 1);
+            root.put("o", from);
+            root.put("l", array);
             FileOutputStream out = new FileOutputStream(new File(context.getCacheDir(),
                     PLAYLIST_FILE));
             try {
-                out.write(array.toString().getBytes("UTF-8"));
+                out.write(root.toString().getBytes("UTF-8"));
             } finally {
                 out.close();
             }
@@ -351,7 +393,18 @@ public class PlayerActivity extends BaseActivity {
         }
     }
 
-    private static List<Media> readPlaylist(Context context) {
+    /** The playlist read back from the cache and the position its first item had. */
+    private static final class Restored {
+        final List<Media> items;
+        final int offset;
+
+        Restored(List<Media> items, int offset) {
+            this.items = items;
+            this.offset = offset;
+        }
+    }
+
+    private static Restored readPlaylist(Context context) {
         try {
             File file = new File(context.getCacheDir(), PLAYLIST_FILE);
             if (!file.exists()) {
@@ -368,7 +421,19 @@ public class PlayerActivity extends BaseActivity {
             } finally {
                 reader.close();
             }
-            JSONArray array = new JSONArray(sb.toString());
+            String raw = sb.toString();
+            JSONArray array;
+            int offset = 0;
+            if (raw.startsWith("[")) {
+                array = new JSONArray(raw);
+            } else {
+                JSONObject root = new JSONObject(raw);
+                array = root.optJSONArray("l");
+                offset = root.optInt("o", 0);
+                if (array == null) {
+                    return null;
+                }
+            }
             List<Media> list = new ArrayList<Media>(array.length());
             for (int i = 0; i < array.length(); i++) {
                 JSONObject o = array.optJSONObject(i);
@@ -382,6 +447,18 @@ public class PlayerActivity extends BaseActivity {
                 m.title = o.optString("t", "");
                 m.subtitle = o.optString("s", "");
                 m.url = o.optString("u", "");
+                JSONArray urls = o.optJSONArray("a");
+                if (urls != null) {
+                    for (int u = 0; u < urls.length(); u++) {
+                        String url = urls.optString(u, "");
+                        if (url.length() > 0 && !m.urls.contains(url)) {
+                            m.urls.add(url);
+                        }
+                    }
+                }
+                if (m.urls.isEmpty() && m.url.length() > 0) {
+                    m.urls.add(m.url);
+                }
                 m.mime = o.optString("m", "");
                 if (m.mime.length() == 0) {
                     m.mime = null;
@@ -389,7 +466,7 @@ public class PlayerActivity extends BaseActivity {
                 m.image = o.optString("g", "");
                 list.add(m);
             }
-            return list.isEmpty() ? null : list;
+            return list.isEmpty() ? null : new Restored(list, offset);
         } catch (Throwable t) {
             Log.w(TAG, "playlist not restored: " + t);
             return null;
@@ -410,8 +487,12 @@ public class PlayerActivity extends BaseActivity {
             boolean restored = false;
             if (playlist == null || playlist.isEmpty()) {
                 // the process was restarted: the list comes back from the file
-                playlist = readPlaylist(this);
-                restored = playlist != null;
+                Restored cached = readPlaylist(this);
+                if (cached != null) {
+                    playlist = cached.items;
+                    index -= cached.offset;
+                    restored = true;
+                }
             }
 
             setupContent(buildUi());
@@ -888,8 +969,11 @@ public class PlayerActivity extends BaseActivity {
                 .setAllowCrossProtocolRedirects(true)
                 .setConnectTimeoutMs(15000)
                 .setReadTimeoutMs(30000);
+        // Everything goes through the progressive pipeline. The build of Media3 inside the
+        // app has no HLS module, so playlists are turned into a continuous stream first.
         player = new ExoPlayer.Builder(this)
-                .setMediaSourceFactory(new DefaultMediaSourceFactory(http))
+                .setMediaSourceFactory(new ProgressiveMediaSource.Factory(
+                        new HlsStream.Factory(http)))
                 .setHandleAudioBecomingNoisy(true)
                 .setSeekBackIncrementMs(SEEK_MS)
                 .setSeekForwardIncrementMs(SEEK_MS)
@@ -951,18 +1035,23 @@ public class PlayerActivity extends BaseActivity {
         }
 
         errorBox.setVisibility(View.GONE);
-        if (m.url == null || m.url.length() == 0) {
+        candidates.clear();
+        if (m.urls != null) {
+            for (int i = 0; i < m.urls.size(); i++) {
+                String url = m.urls.get(i);
+                if (url != null && url.length() > 0 && !candidates.contains(url)) {
+                    candidates.add(url);
+                }
+            }
+        }
+        if (candidates.isEmpty() && m.url != null && m.url.length() > 0) {
+            candidates.add(m.url);
+        }
+        attempt = 0;
+        if (candidates.isEmpty()) {
             showError("Este item não tem um endereço de reprodução.");
             return;
         }
-
-        MediaItem.Builder item = new MediaItem.Builder()
-                .setUri(m.url)
-                .setMediaId(m.type() + ":" + m.id);
-        if (m.mime != null && m.mime.length() > 0) {
-            item.setMimeType(m.mime);
-        }
-        mediaItem = item.build();
 
         long start = 0;
         if (!isLive && Settings.resume(this)) {
@@ -972,14 +1061,7 @@ public class PlayerActivity extends BaseActivity {
                 info("Retomando de " + formatTime(start));
             }
         }
-        if (isLive) {
-            // no position: the player starts at the live edge
-            player.setMediaItem(mediaItem);
-        } else {
-            player.setMediaItem(mediaItem, start);
-        }
-        player.setPlayWhenReady(true);
-        player.prepare();
+        startCurrent(isLive ? 0 : start);
 
         showBuffer("Carregando…");
         showControls();
@@ -992,24 +1074,72 @@ public class PlayerActivity extends BaseActivity {
     }
 
     private void reconnect() {
-        if (player == null || current == null || mediaItem == null) {
+        if (player == null || current == null || candidates.isEmpty()) {
             return;
         }
         long position = 0;
-        if (!isLive) {
+        if (!isLive && ready()) {
             position = Math.max(0, player.getCurrentPosition());
         }
         reconnecting = false;
         player.clearMediaItems();
-        if (isLive) {
-            player.setMediaItem(mediaItem);
-        } else {
-            player.setMediaItem(mediaItem, position);
+        startCurrent(position);
+    }
+
+    /** Hands the address being tried ({@link #attempt}) to the player. */
+    private void startCurrent(long start) {
+        if (player == null || current == null || candidates.isEmpty()) {
+            return;
         }
-        player.prepare();
-        player.setPlayWhenReady(true);
-        bufferingSince = System.currentTimeMillis();
-        lastPlayingAt = bufferingSince;
+        if (attempt < 0 || attempt >= candidates.size()) {
+            attempt = 0;
+        }
+        String url = candidates.get(attempt);
+        attemptStartedAt = System.currentTimeMillis();
+        bufferingSince = attemptStartedAt;
+        lastPlayingAt = attemptStartedAt;
+        // no MIME type: the container is recognised from the content, and a playlist is
+        // turned into a stream by HlsStream
+        mediaItem = new MediaItem.Builder()
+                .setUri(url)
+                .setMediaId(current.type() + ":" + current.id)
+                .build();
+        try {
+            if (isLive) {
+                // no position: the player starts at the live edge
+                player.setMediaItem(mediaItem);
+            } else {
+                player.setMediaItem(mediaItem, Math.max(0L, start));
+            }
+            player.setPlayWhenReady(true);
+            player.prepare();
+        } catch (Throwable t) {
+            Log.w(TAG, "address " + attempt + " rejected: " + t);
+            if (!nextCandidate("Formato não suportado. Tentando outro…")) {
+                showError("Não foi possível abrir este item no reprodutor.");
+            }
+        }
+    }
+
+    /** Moves to the next address of the item; false when there is none left. */
+    private boolean nextCandidate(String message) {
+        if (player == null || attempt + 1 >= candidates.size()) {
+            return false;
+        }
+        attempt++;
+        handler.removeCallbacks(reconnectRunnable);
+        reconnecting = false;
+        reconnects = 0;
+        long position = 0;
+        if (!isLive && ready()) {
+            position = Math.max(0L, player.getCurrentPosition());
+        }
+        if (message != null) {
+            info(message);
+        }
+        showBuffer("Carregando…");
+        startCurrent(position);
+        return true;
     }
 
     private void scheduleReconnect(String message) {
@@ -1035,6 +1165,10 @@ public class PlayerActivity extends BaseActivity {
             return;
         }
         int code = error.errorCode;
+        if (System.currentTimeMillis() - attemptStartedAt < CANDIDATE_WINDOW_MS
+                && nextCandidate("Este formato falhou. Tentando outro…")) {
+            return;
+        }
         boolean network = code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_FAILED
                 || code == PlaybackException.ERROR_CODE_IO_NETWORK_CONNECTION_TIMEOUT
                 || code == PlaybackException.ERROR_CODE_IO_UNSPECIFIED
@@ -1101,6 +1235,7 @@ public class PlayerActivity extends BaseActivity {
         dropFocus();
         reconnects = 0;
         reconnecting = false;
+        attempt = 0;
         reconnect();
         showBuffer("Carregando…");
         showControls();

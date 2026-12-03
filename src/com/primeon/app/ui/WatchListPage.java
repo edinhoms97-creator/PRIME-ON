@@ -448,13 +448,14 @@ public class WatchListPage extends ShellPage {
 
     // ------------------------------------------------------------------ grid callbacks
 
+    /** OK / click on a card: the item plays straight away in the native player. */
     public void onClick(PosterItem item) {
         if (item.kind == PosterItem.KIND_SERIES) {
-            home.openSeries((Series) item.ref);
+            home.playSeries((Series) item.ref);
         } else if (item.kind == PosterItem.KIND_CHANNEL) {
-            home.openLive((Stream) item.ref, "");
+            home.playChannel((Stream) item.ref, "");
         } else {
-            home.openMovie((Stream) item.ref);
+            home.playMovie((Stream) item.ref);
         }
     }
 

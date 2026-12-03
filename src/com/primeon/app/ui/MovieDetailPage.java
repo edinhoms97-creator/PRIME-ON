@@ -66,7 +66,7 @@ public class MovieDetailPage extends ShellPage {
             public void onWatchList() {
                 toggleWatchList();
             }
-        }, 17f);
+        }, GRID_INSET_LEFT);
         content.addView(detail, 1, Ui.lp(MATCH, WRAP));
     }
 

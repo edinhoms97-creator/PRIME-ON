@@ -24,10 +24,17 @@ Para gerar uma nova versão: altere `VERSION_CODE` / `VERSION_NAME` em
 `BASE_APK=release/PRIME-ON-<versão anterior>.apk ./tools/build.sh`, copie o APK de `dist/`
 para `release/` e faça o commit. O APK de partida é sempre o último de `release/`.
 
-## Interface (2.2.0)
+## Interface (2.3.0)
 
 Preto, branco e cinza fora das mídias; pôsteres, logos e fundos mantêm as cores reais.
 Navegação por controle (D-pad) e por toque.
+
+A barra superior é medida (nada é posicionado à mão): logo, as seis seções (Home, TV,
+Filmes, Séries, Novos & Recentes, Watch List), a busca, o sino e o perfil cabem sempre na
+mesma linha, e a seção ativa é mostrada só pelo texto (branco e em negrito na Home, pílula
+branca nas demais) — sem linha embaixo. O fundo de todas as telas é um degradê quase
+preto que termina em preto, com fades pretos nas laterais. Título, grade e barra usam os
+mesmos recuos em todas as telas.
 
 | Tela | O que faz |
 |---|---|
@@ -35,15 +42,27 @@ Navegação por controle (D-pad) e por toque.
 | TV | Grade de canais com logo, selo AO VIVO, número, nome, programa atual e barra de progresso |
 | Filmes | Painel de categorias, busca, grade de 4 colunas com selo IMDb, título sobre a arte e ano / nota no cartão focado |
 | Séries | Painel de categorias, grade de 5 colunas com título sobre a arte e sob o cartão |
-| Detalhe | Sinopse, informações, Assistir, Watch List e listas de episódios / relacionados |
+| Detalhe | Sinopse, informações, Assistir, Watch List e listas de episódios / relacionados (aberto por "Mais informações" na Home) |
 | Novos & Recentes | Adicionados recentemente, Filmes, Séries, Vistos recentemente, Continuar assistindo |
 | Watch List | Tudo o que foi salvo, filtros por tipo, remoção |
 | Busca | Campo de pesquisa com filtro por tipo |
 | Config | Perfil, reprodução, categorias, dados, atualizações, sobre |
 
+Clicar ou dar OK em qualquer item (Home, grades, busca, Watch List, Novos & Recentes,
+detalhes) abre direto o reprodutor nativo, em paisagem 16:9. O toque longo continua
+alternando a Watch List.
+
 O reprodutor é nativo (Media3 / ExoPlayer): 16:9, toque e D-pad, troca de canal, áudio,
 legendas, qualidade, proporção, reconexão automática e painel de erro amigável. Nenhum
 erro de rede, fluxo ou decodificador fecha o aplicativo.
+
+Cada item tem vários endereços (o contêiner informado pelo painel e as saídas habituais do
+Xtream: `.ts`, `.m3u8`, `.mp4`, `.mkv`); o reprodutor passa sozinho para o próximo quando
+um formato falha ou o servidor demora. As listas `.m3u8` são lidas por `HlsStream`
+(`src/com/primeon/app/net/HlsStream.java`), que transforma a playlist em um fluxo contínuo
+para o pipeline progressivo — o Media3 do APK de referência não tem o módulo HLS. O teste
+`./tools/hlstest/run.sh` cobre esse código (playlist mestre, janela ao vivo, AES-128,
+byte range, init fMP4, seek, redirecionamento).
 
 ## Chave de assinatura
 
@@ -51,9 +70,9 @@ A chave fica em `.toolchain/keys/primeon.jks` (senha em `keystore.pass`) e **nã
 repositório. Toda versão precisa ser assinada com a mesma chave, senão quem já tem o app
 instalado não consegue atualizar.
 
-> A chave da versão 2.0.0 (200) foi perdida e não pode ser recuperada. A 2.1.0 (210) e a
-> 2.2.0 (220) usam uma chave nova, por isso quem tem a 2.0.0 instalada precisa
-> **desinstalar** antes de instalar a 2.1.0 ou a 2.2.0. A 2.2.0 atualiza a 2.1.0
+> A chave da versão 2.0.0 (200) foi perdida e não pode ser recuperada. A 2.1.0 (210), a
+> 2.2.0 (220) e a 2.3.0 (230) usam uma chave nova, por isso quem tem a 2.0.0 instalada
+> precisa **desinstalar** antes de instalar uma delas. A 2.3.0 atualiza a 2.1.0 e a 2.2.0
 > normalmente. Guarde `.toolchain/keys/` para as próximas versões.
 
 ## GitHub Actions

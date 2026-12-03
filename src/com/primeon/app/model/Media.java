@@ -1,5 +1,8 @@
 package com.primeon.app.model;
 
+import java.util.ArrayList;
+import java.util.List;
+
 /** One playable item handed to the native player (live channel, movie or episode). */
 public class Media {
 
@@ -13,7 +16,13 @@ public class Media {
     public int parentId;
     public String title = "";
     public String subtitle = "";
+    /** Best address of the item; always the first one of {@link #urls}. */
     public String url = "";
+    /**
+     * Every address the item can be played from, best first. The player tries them in order,
+     * so a server that refuses one container format does not stop the playback.
+     */
+    public List<String> urls = new ArrayList<String>();
     public String mime;
     public String image = "";
 

@@ -760,13 +760,14 @@ public class BrowsePage extends ShellPage {
 
     // ------------------------------------------------------------------ grid callbacks
 
+    /** OK / click on a card: the item plays straight away in the native player. */
     public void onClick(PosterItem item) {
         if (item.kind == PosterItem.KIND_SERIES) {
-            home.openSeries((Series) item.ref);
+            home.playSeries((Series) item.ref);
         } else if (item.kind == PosterItem.KIND_CHANNEL) {
-            home.openLive((Stream) item.ref, currentCategoryId());
+            home.playChannel((Stream) item.ref, currentCategoryId());
         } else {
-            home.openMovie((Stream) item.ref);
+            home.playMovie((Stream) item.ref);
         }
     }
 

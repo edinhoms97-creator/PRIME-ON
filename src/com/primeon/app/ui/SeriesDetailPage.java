@@ -57,7 +57,7 @@ public class SeriesDetailPage extends ShellPage {
             public void onWatchList() {
                 toggleWatchList();
             }
-        }, 28f);
+        }, GRID_INSET_LEFT);
         content.addView(detail, 1, Ui.lp(MATCH, WRAP));
     }
 

@@ -44,8 +44,9 @@ import java.util.Set;
  * <p>
  * The indicators switch the featured item for real: the title, the tag, the meta line, the
  * synopsis and the picture all follow the selected item (the synopsis, the duration and the
- * landscape backdrop come from the server details of the item). "Assistir" opens the item
- * in the native player; "Mais informações" opens its detail screen. Every row is fed by the
+ * landscape backdrop come from the server details of the item). "Assistir" and every card
+ * open the item in the native player, in landscape; "Mais informações" opens the detail
+ * screen of a movie or a series. Every row is fed by the
  * same data as the other screens, so what the user does elsewhere (watching, saving to the
  * Watch List) shows up here on the next visit.
  */
@@ -60,6 +61,8 @@ public class HomePage extends Page implements TopBar.Listener {
     private static final float HERO_IMAGE_HEIGHT = 206f;
     private static final float CONTENT_LEFT = 36.5f;
     private static final float CONTENT_RIGHT = 26.5f;
+    /** Right margin of the row header: the "Ver tudo" link ends with the sixth card. */
+    private static final float MORE_RIGHT = 29.6f;
     private static final float TILE_W = 83.4f;
     private static final float TILE_GAP = 13.9f;
     private static final float TITLE_BASELINE = 99.6f;
@@ -196,6 +199,9 @@ public class HomePage extends Page implements TopBar.Listener {
         body = new FrameLayout(home);
         body.setBackgroundColor(Ui.BG_HOME);
         addView(body, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        // near-black gradient with black fades behind the hero and the rows
+        body.addView(Backdrop.view(home, Backdrop.KIND_HOME), new FrameLayout.LayoutParams(MATCH, MATCH));
 
         scroll = new ScrollView(home);
         scroll.setVerticalScrollBarEnabled(false);
@@ -1011,7 +1017,7 @@ public class HomePage extends Page implements TopBar.Listener {
         LinearLayout.LayoutParams headerParams = Ui.lp(MATCH, Ui.px(10));
         headerParams.topMargin = Ui.px(row == rows.get(0) ? 2f : 11.3f);
         headerParams.leftMargin = Ui.px(CONTENT_LEFT);
-        headerParams.rightMargin = Ui.px(CONTENT_RIGHT);
+        headerParams.rightMargin = Ui.px(MORE_RIGHT);
         row.box.addView(header, headerParams);
 
         if (row.items.isEmpty()) {
@@ -1303,6 +1309,7 @@ public class HomePage extends Page implements TopBar.Listener {
 
     // ------------------------------------------------------------------ actions
 
+    /** "Assistir" of the hero: the featured item plays straight away. */
     private void playCurrent() {
         if (current == null) {
             return;
@@ -1310,7 +1317,7 @@ public class HomePage extends Page implements TopBar.Listener {
         if (current.kind == PosterItem.KIND_SERIES) {
             home.playSeries((Series) current.ref);
         } else if (current.kind == PosterItem.KIND_CHANNEL) {
-            home.openLive((Stream) current.ref, "");
+            home.playChannel((Stream) current.ref, "");
         } else if (current.kind == PosterItem.KIND_EPISODE) {
             home.playEntry((History.Entry) current.ref);
         } else {
@@ -1318,6 +1325,7 @@ public class HomePage extends Page implements TopBar.Listener {
         }
     }
 
+    /** "Mais informações" of the hero: movies and series have a detail screen. */
     private void openDetails(PosterItem item) {
         if (item == null) {
             return;
@@ -1325,7 +1333,8 @@ public class HomePage extends Page implements TopBar.Listener {
         if (item.kind == PosterItem.KIND_SERIES) {
             home.openSeries((Series) item.ref);
         } else if (item.kind == PosterItem.KIND_CHANNEL) {
-            home.openLive((Stream) item.ref, "");
+            // a channel has no detail screen: it plays
+            home.playChannel((Stream) item.ref, "");
         } else if (item.kind == PosterItem.KIND_MOVIE) {
             home.openMovie((Stream) item.ref);
         } else {
@@ -1333,15 +1342,16 @@ public class HomePage extends Page implements TopBar.Listener {
         }
     }
 
+    /** OK / click on a card of a row: the item plays straight away in the native player. */
     private void open(PosterItem item) {
         if (item.kind == PosterItem.KIND_SERIES) {
-            home.openSeries((Series) item.ref);
+            home.playSeries((Series) item.ref);
         } else if (item.kind == PosterItem.KIND_CHANNEL) {
-            home.openLive((Stream) item.ref, "");
+            home.playChannel((Stream) item.ref, "");
         } else if (item.kind == PosterItem.KIND_EPISODE) {
             home.playEntry((History.Entry) item.ref);
         } else {
-            home.openMovie((Stream) item.ref);
+            home.playMovie((Stream) item.ref);
         }
     }
 

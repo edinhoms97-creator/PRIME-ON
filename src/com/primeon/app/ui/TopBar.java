@@ -3,6 +3,7 @@ package com.primeon.app.ui;
 import android.content.Context;
 import android.graphics.Color;
 import android.graphics.Typeface;
+import android.util.TypedValue;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -12,17 +13,18 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Top navigation bar of every screen (reference images): the PRIME ON logo, the six sections
- * (Home, TV, Filmes, Séries, Novos & Recentes, Watch List) and, on the right, the search
- * pill, the notifications bell and the profile avatar.
+ * Top navigation bar of every screen: the PRIME ON logo, the six sections (Home, TV,
+ * Filmes, Séries, Novos &amp; Recentes, Watch List) and, on the right, the search pill,
+ * the notifications bell and the profile avatar.
  * <p>
- * Two layouts, both 46 design units high:
- * <ul>
- * <li>{@link #STYLE_HOME}: the logo is aligned with the hero text (x = 36.5), the items are
- * 9.3 units and the active one is white, bold and underlined;</li>
- * <li>{@link #STYLE_INNER}: the logo sits at the left edge (x = 19), the items are 10 units
- * and the active one is a white pill with black text.</li>
- * </ul>
+ * The bar is measured, never positioned by hand: the logo sits in a box of fixed width so
+ * the six sections always start at the same x, the search pill, the bell and the profile
+ * are flush with the right edge of the content below them, and a device whose font is
+ * wider than the reference only makes the labels shrink a little (the six options stay
+ * visible, nothing overlaps).
+ * <p>
+ * The active section is shown by its text alone on the home screen (white and bold) and
+ * by a white pill with black text on the inner screens. There is no underline anywhere.
  * The focused item always gets a white outline.
  */
 public class TopBar extends FrameLayout {
@@ -54,24 +56,46 @@ public class TopBar extends FrameLayout {
             "Home", "TV", "Filmes", "Séries", "Novos & Recentes", "Watch List"
     };
 
+    /** Smallest factor the labels may be shrunk by before the bar gives up. */
+    private static final float MIN_LABEL_SCALE = 0.72f;
+
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     private final View[] items = new View[LABELS.length];
     private final TextView[] labels = new TextView[LABELS.length];
     private final View[] fills = new View[LABELS.length];
-    private final View[] markers = new View[LABELS.length];
     private final View[] rings = new View[LABELS.length];
     private final Listener listener;
     private final int style;
+    private final LinearLayout bar;
+    private final float labelSize;
+    private final float padX;
+    private final float gap;
+    private float labelScale = 1f;
+    /** Width the labels were shrunk for; -1 while they have their natural size. */
+    private int shrunkFor = -1;
 
     public TopBar(Context context, Listener listener, int style) {
         super(context);
         this.listener = listener;
         this.style = style;
         boolean home = style == STYLE_HOME;
+        labelSize = home ? 9.3f : 10f;
+        padX = home ? 4f : 7f;
+        gap = home ? 10.5f : 4f;
 
-        // ---- logo
+        // The left inset is the text of the logo (36.5 on the home screen, the left edge of
+        // the category panel on the inner screens); the right inset is the right edge of the
+        // content below the bar.
+        bar = new LinearLayout(context);
+        bar.setOrientation(LinearLayout.HORIZONTAL);
+        bar.setGravity(Gravity.CENTER_VERTICAL);
+        bar.setPadding(Ui.px(home ? 33.5f : 16f), 0, Ui.px(home ? 33.6f : 16f), 0);
+        addView(bar, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        // ---- logo: a box of fixed width, so the first section always starts at x = 114 / 130
+        FrameLayout logoBox = new FrameLayout(context);
         LinearLayout logo = Ui.row(context);
         TextView prime = Ui.label(context, "PRIME", home ? 13.2f : 18.5f, Ui.TEXT,
                 home ? Typeface.NORMAL : Typeface.BOLD);
@@ -97,16 +121,12 @@ public class TopBar extends FrameLayout {
         });
         FrameLayout.LayoutParams logoParams = new FrameLayout.LayoutParams(WRAP, WRAP);
         logoParams.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-        logoParams.leftMargin = Ui.px(home ? 33.5f : 16f);
-        addView(logo, logoParams);
+        logoBox.addView(logo, logoParams);
+        bar.addView(logoBox, Ui.lp(Ui.px(home ? 80.5f : 114f), MATCH));
 
         // ---- sections
         LinearLayout nav = Ui.row(context);
-        FrameLayout.LayoutParams navParams = new FrameLayout.LayoutParams(WRAP, WRAP);
-        navParams.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-        navParams.leftMargin = Ui.px(home ? 114f : 130f);
-        addView(nav, navParams);
-
+        nav.setGravity(Gravity.CENTER_VERTICAL);
         for (int i = 0; i < LABELS.length; i++) {
             final int index = i;
             FrameLayout item = new FrameLayout(context);
@@ -119,21 +139,12 @@ public class TopBar extends FrameLayout {
             fill.setVisibility(View.GONE);
             item.addView(fill, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-            TextView label = Ui.label(context, LABELS[i], home ? 9.3f : 10f, Ui.TEXT_DIM, false);
+            TextView label = Ui.label(context, LABELS[i], labelSize, Ui.TEXT_DIM, false);
             label.setGravity(Gravity.CENTER);
             label.setSingleLine(true);
             FrameLayout.LayoutParams labelParams = new FrameLayout.LayoutParams(WRAP, WRAP);
             labelParams.gravity = Gravity.CENTER;
             item.addView(label, labelParams);
-
-            View marker = new View(context);
-            marker.setBackgroundColor(Color.WHITE);
-            marker.setVisibility(View.GONE);
-            FrameLayout.LayoutParams markerParams = new FrameLayout.LayoutParams(MATCH,
-                    Math.max(1, Ui.px(0.9f)));
-            markerParams.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-            markerParams.bottomMargin = Ui.px(home ? 0f : 2f);
-            item.addView(marker, markerParams);
 
             View ring = new View(context);
             ring.setBackground(Ui.ring(4, 0.8f));
@@ -154,18 +165,20 @@ public class TopBar extends FrameLayout {
                 }
             });
 
-            // the pill of the inner layout adds 9 units on each side of the label
-            int padX = home ? 4 : 9;
+            // the pill of the inner layout adds 7 units on each side of the label
             item.setPadding(Ui.px(padX), Ui.px(home ? 3 : 4), Ui.px(padX), Ui.px(home ? 3 : 4));
-            LinearLayout.LayoutParams itemParams = Ui.lp(WRAP, home ? Ui.px(19) : Ui.px(21));
-            itemParams.leftMargin = Ui.px(i == 0 ? 0 : (home ? 10.5f : 4f));
+            LinearLayout.LayoutParams itemParams = Ui.lp(WRAP, Ui.px(home ? 19 : 21));
+            itemParams.leftMargin = i == 0 ? 0 : Ui.px(gap);
             nav.addView(item, itemParams);
             items[i] = item;
             labels[i] = label;
             fills[i] = fill;
-            markers[i] = marker;
             rings[i] = ring;
         }
+        bar.addView(nav, Ui.lp(WRAP, MATCH));
+
+        // everything that follows is pushed to the right edge
+        bar.addView(new View(context), Ui.lp(0, 1, 1f));
 
         // ---- search pill
         FrameLayout search = new FrameLayout(context);
@@ -214,11 +227,7 @@ public class TopBar extends FrameLayout {
                 }
             }
         });
-        FrameLayout.LayoutParams searchParams = new FrameLayout.LayoutParams(Ui.px(home ? 84 : 89),
-                Ui.px(17.8f));
-        searchParams.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-        searchParams.leftMargin = Ui.px(home ? 478 : 484);
-        addView(search, searchParams);
+        bar.addView(search, Ui.lp(Ui.px(home ? 84 : 89), Ui.px(17.8f)));
 
         // ---- bell and profile
         ImageView bell = roundButton(context, IconDrawable.BELL, home);
@@ -229,11 +238,9 @@ public class TopBar extends FrameLayout {
                 }
             }
         });
-        FrameLayout.LayoutParams bellParams = new FrameLayout.LayoutParams(Ui.px(home ? 16 : 18),
-                Ui.px(home ? 16 : 18));
-        bellParams.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-        bellParams.leftMargin = Ui.px(home ? 568 : 580);
-        addView(bell, bellParams);
+        LinearLayout.LayoutParams bellParams = Ui.lp(Ui.px(home ? 16 : 18), Ui.px(home ? 16 : 18));
+        bellParams.leftMargin = Ui.px(home ? 6 : 7);
+        bar.addView(bell, bellParams);
 
         ImageView profile = roundButton(context, IconDrawable.PROFILE, home);
         profile.setOnClickListener(new View.OnClickListener() {
@@ -243,11 +250,10 @@ public class TopBar extends FrameLayout {
                 }
             }
         });
-        FrameLayout.LayoutParams profileParams = new FrameLayout.LayoutParams(Ui.px(home ? 16 : 18),
+        LinearLayout.LayoutParams profileParams = Ui.lp(Ui.px(home ? 16 : 18),
                 Ui.px(home ? 16 : 18));
-        profileParams.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-        profileParams.leftMargin = Ui.px(home ? 592 : 606);
-        addView(profile, profileParams);
+        profileParams.leftMargin = Ui.px(8);
+        bar.addView(profile, profileParams);
 
         setActive(SECTION_NONE);
     }
@@ -261,8 +267,13 @@ public class TopBar extends FrameLayout {
         b.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
         b.setPadding(Ui.px(plain ? 3 : 4), Ui.px(plain ? 3 : 4), Ui.px(plain ? 3 : 4),
                 Ui.px(plain ? 3 : 4));
-        b.setBackground(plain ? Ui.shape(0x00000000, 9, 0x59FFFFFF, 0.5f)
+        android.graphics.drawable.StateListDrawable background =
+                new android.graphics.drawable.StateListDrawable();
+        background.addState(new int[]{android.R.attr.state_focused},
+                Ui.shape(0x33FFFFFF, 9, Color.WHITE, 0.9f));
+        background.addState(new int[0], plain ? Ui.shape(0x00000000, 9, 0x59FFFFFF, 0.5f)
                 : Ui.shape(0xFF2A2C30, 9, 0, 0));
+        b.setBackground(background);
         b.setFocusable(true);
         b.setFocusableInTouchMode(false);
         b.setClickable(true);
@@ -278,11 +289,10 @@ public class TopBar extends FrameLayout {
         if (style == STYLE_INNER) {
             fills[index].setVisibility(on ? View.VISIBLE : View.GONE);
             fills[index].setBackground(Ui.shape(Ui.ACCENT, 10.5f, 0, 0));
-            markers[index].setVisibility(View.GONE);
         } else {
+            // home: the active section is the white bold label, the focused one gets a soft fill
             fills[index].setVisibility(focused ? View.VISIBLE : View.GONE);
             fills[index].setBackground(Ui.shape(0x26FFFFFF, 4, 0, 0));
-            markers[index].setVisibility(on ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -299,5 +309,50 @@ public class TopBar extends FrameLayout {
         if (section >= 0 && section < items.length) {
             items[section].requestFocus();
         }
+    }
+
+    /** Shrinks (or restores) the labels, their padding and the gaps between them. */
+    private void setLabelScale(float scale) {
+        if (Math.abs(scale - labelScale) < 0.005f) {
+            return;
+        }
+        labelScale = scale;
+        for (int i = 0; i < items.length; i++) {
+            labels[i].setTextSize(TypedValue.COMPLEX_UNIT_PX, Ui.textSize(labelSize * scale));
+            int pad = Math.round(Ui.px(padX) * scale);
+            items[i].setPadding(pad, items[i].getPaddingTop(), pad, items[i].getPaddingBottom());
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) items[i].getLayoutParams();
+            params.leftMargin = i == 0 ? 0 : Math.round(Ui.px(gap) * scale);
+            items[i].setLayoutParams(params);
+        }
+    }
+
+    @Override
+    protected void onMeasure(int widthMeasureSpec, int heightMeasureSpec) {
+        int width = MeasureSpec.getSize(widthMeasureSpec);
+        int height = MeasureSpec.getSize(heightMeasureSpec);
+        int anyWidth = MeasureSpec.makeMeasureSpec(0, MeasureSpec.UNSPECIFIED);
+        int exactHeight = MeasureSpec.makeMeasureSpec(height, MeasureSpec.EXACTLY);
+
+        // Natural width of the bar. If it does not fit, the six labels, their padding and the
+        // gaps between them shrink together until it does (only the logo box, the search pill
+        // and the two round buttons keep their size).
+        if (labelScale < 1f && shrunkFor != width) {
+            setLabelScale(1f);
+            shrunkFor = -1;
+        }
+        bar.measure(anyWidth, exactHeight);
+        float scale = labelScale;
+        for (int i = 0; i < 4 && width > 0 && bar.getMeasuredWidth() > width; i++) {
+            scale = Math.max(MIN_LABEL_SCALE, scale * width / (float) bar.getMeasuredWidth());
+            setLabelScale(scale);
+            shrunkFor = width;
+            bar.measure(anyWidth, exactHeight);
+            if (scale <= MIN_LABEL_SCALE) {
+                break;
+            }
+        }
+        bar.measure(MeasureSpec.makeMeasureSpec(width, MeasureSpec.EXACTLY), exactHeight);
+        setMeasuredDimension(width, height);
     }
 }

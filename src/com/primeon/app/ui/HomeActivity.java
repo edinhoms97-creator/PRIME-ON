@@ -29,8 +29,10 @@ import java.util.List;
  * <ul>
  * <li>Home (image 1), TV (image 2), Filmes (image 4), Series (image 5), Novos &amp; Recentes,
  * Watch List, Busca and Config;</li>
- * <li>and, on top of the current page, a detail overlay: the live channel screen (image 3),
- * the movie details or the series seasons / episodes.</li>
+ * <li>and, on top of the current page, a detail overlay: the movie details or the series
+ * seasons / episodes (opened by "Mais informações" on the home screen).</li>
+ * <p>
+ * Selecting an item (click or OK) opens the native player straight away, in landscape.</p>
  * </ul>
  * The pages are created once and kept, so going back to a screen keeps its scroll position,
  * its filters and its search text.
@@ -89,16 +91,6 @@ public class HomeActivity extends BaseActivity {
             overlay.onHide();
         }
         super.onPause();
-    }
-
-    @Override
-    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
-        if (overlay instanceof LivePage && event.getAction() == android.view.KeyEvent.ACTION_DOWN
-                && event.getRepeatCount() == 0
-                && ((LivePage) overlay).handleKey(event.getKeyCode())) {
-            return true;
-        }
-        return super.dispatchKeyEvent(event);
     }
 
     // ------------------------------------------------------------------ pages
@@ -242,14 +234,6 @@ public class HomeActivity extends BaseActivity {
         startActivityForResult(new Intent(this, ProfileActivity.class), REQUEST_PROFILE);
     }
 
-    /** Opens the live screen of a channel (image 3) with the channels of one category. */
-    public void openLive(Stream channel, String categoryId) {
-        if (channel == null) {
-            return;
-        }
-        openOverlay(new LivePage(this, channel, categoryId));
-    }
-
     /** Opens the details of a movie. */
     public void openMovie(Stream movie) {
         if (movie == null) {
@@ -286,6 +270,57 @@ public class HomeActivity extends BaseActivity {
             return;
         }
         play(Collections.singletonList(movieMedia(movie)), 0);
+    }
+
+    /**
+     * Opens the player on a live channel. The playlist is made of the channels of the given
+     * category (every channel when it is unknown), so CH+ / CH- walk through that list.
+     */
+    public void playChannel(final Stream channel, final String categoryId) {
+        if (channel == null) {
+            return;
+        }
+        Repository.get(this).liveStreams(new Call<List<Stream>>() {
+            public void onResult(List<Stream> result) {
+                List<Stream> list = new ArrayList<Stream>();
+                if (categoryId != null && categoryId.length() > 0) {
+                    for (Stream s : result) {
+                        if (categoryId.equals(s.categoryId)) {
+                            list.add(s);
+                        }
+                    }
+                }
+                int index = indexOf(list, channel.id);
+                if (index < 0) {
+                    // the channel is not in that category any more: play it among all channels
+                    list = new ArrayList<Stream>(result);
+                    index = indexOf(list, channel.id);
+                }
+                List<Media> playlist = new ArrayList<Media>();
+                if (index < 0) {
+                    playlist.add(liveMedia(channel));
+                    index = 0;
+                } else {
+                    for (Stream s : list) {
+                        playlist.add(liveMedia(s));
+                    }
+                }
+                play(playlist, index);
+            }
+
+            public void onError(String message) {
+                toast(message);
+            }
+        });
+    }
+
+    private static int indexOf(List<Stream> list, int id) {
+        for (int i = 0; i < list.size(); i++) {
+            if (list.get(i).id == id) {
+                return i;
+            }
+        }
+        return -1;
     }
 
     /** Plays a series from the last watched episode (or from the first one). */
@@ -372,7 +407,7 @@ public class HomeActivity extends BaseActivity {
                         toast("Este canal não está mais disponível.");
                         return;
                     }
-                    openLive(channel, "");
+                    playChannel(channel, "");
                 }
 
                 public void onError(String message) {
@@ -437,7 +472,8 @@ public class HomeActivity extends BaseActivity {
         m.id = s.id;
         m.title = s.name;
         m.image = s.icon;
-        m.url = repo.api().liveUrl(s.id, s.extension);
+        m.urls = repo.api().liveUrls(s.id, s.extension);
+        m.url = m.urls.isEmpty() ? "" : m.urls.get(0);
         m.mime = Media.mimeFor(s.extension, "ts");
         return m;
     }
@@ -450,7 +486,8 @@ public class HomeActivity extends BaseActivity {
         m.title = s.name;
         m.subtitle = s.year == null ? "" : s.year;
         m.image = s.icon;
-        m.url = repo.api().vodUrl(s.id, s.extension);
+        m.urls = repo.api().vodUrls(s.id, s.extension);
+        m.url = m.urls.isEmpty() ? "" : m.urls.get(0);
         m.mime = Media.mimeFor(s.extension, "mp4");
         return m;
     }
@@ -464,7 +501,8 @@ public class HomeActivity extends BaseActivity {
         m.title = e.title;
         m.subtitle = series.name;
         m.image = e.cover == null || e.cover.length() == 0 ? series.cover : e.cover;
-        m.url = repo.api().episodeUrl(e.id, e.extension);
+        m.urls = repo.api().episodeUrls(e.id, e.extension);
+        m.url = m.urls.isEmpty() ? "" : m.urls.get(0);
         m.mime = Media.mimeFor(e.extension, "mp4");
         return m;
     }

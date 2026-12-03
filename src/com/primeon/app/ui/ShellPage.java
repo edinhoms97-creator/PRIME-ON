@@ -29,9 +29,15 @@ public abstract class ShellPage extends Page implements CategoryPanel.Listener,
     public static final int CONTENT_WIDTH = 640 - CategoryPanel.MARGIN_LEFT - CategoryPanel.WIDTH;
 
     private static final int[] COLUMNS = {5, 4, 5};
-    /** Left and right inset of the grid inside the content area. */
-    private static final float[] GRID_LEFT = {16.5f, 17f, 28f};
-    private static final float[] GRID_RIGHT = {12f, 16.5f, 19f};
+    /**
+     * Left and right inset of the content (title and grid) inside the content area. The same
+     * on every screen, so the title, the cards and the top bar line up on TV, Filmes, Séries,
+     * Watch List, Novos &amp; Recentes, Busca and the detail screens.
+     */
+    public static final float GRID_INSET_LEFT = 17f;
+    public static final float GRID_INSET_RIGHT = 16f;
+    private static final float[] GRID_LEFT = {GRID_INSET_LEFT, GRID_INSET_LEFT, GRID_INSET_LEFT};
+    private static final float[] GRID_RIGHT = {GRID_INSET_RIGHT, GRID_INSET_RIGHT, GRID_INSET_RIGHT};
     private static final float[] GRID_GAP = {8.4f, 13.7f, 11.9f};
     private static final float[] GRID_VGAP = {8.9f, 14.6f, 14.1f};
     private static final float[] TITLE_TOP = {0f, 2f, 15f};
