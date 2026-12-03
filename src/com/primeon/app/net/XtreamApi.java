@@ -1,0 +1,403 @@
+package com.primeon.app.net;
+
+import com.primeon.app.App;
+import com.primeon.app.model.Category;
+import com.primeon.app.model.Episode;
+import com.primeon.app.model.Profile;
+import com.primeon.app.model.Season;
+import com.primeon.app.model.Series;
+import com.primeon.app.model.SeriesInfo;
+import com.primeon.app.model.Stream;
+import com.primeon.app.model.UserInfo;
+import com.primeon.app.util.Json;
+import com.primeon.app.util.Texts;
+
+import org.json.JSONArray;
+import org.json.JSONException;
+import org.json.JSONObject;
+
+import java.io.ByteArrayOutputStream;
+import java.io.IOException;
+import java.io.InputStream;
+import java.net.ConnectException;
+import java.net.HttpURLConnection;
+import java.net.SocketTimeoutException;
+import java.net.URL;
+import java.net.URLEncoder;
+import java.net.UnknownHostException;
+import java.util.ArrayList;
+import java.util.Collections;
+import java.util.Comparator;
+import java.util.Iterator;
+import java.util.List;
+import java.util.Map;
+import java.util.TreeMap;
+
+/**
+ * Blocking Xtream Codes API client. All network calls must run off the main thread
+ * (see {@link Repository}).
+ */
+public class XtreamApi {
+
+    public static final String ACTION_LIVE_CATEGORIES = "get_live_categories";
+    public static final String ACTION_LIVE_STREAMS = "get_live_streams";
+    public static final String ACTION_VOD_CATEGORIES = "get_vod_categories";
+    public static final String ACTION_VOD_STREAMS = "get_vod_streams";
+    public static final String ACTION_SERIES_CATEGORIES = "get_series_categories";
+    public static final String ACTION_SERIES = "get_series";
+    public static final String ACTION_SERIES_INFO = "get_series_info";
+
+    private static final int CONNECT_TIMEOUT_MS = 15000;
+    private static final int READ_TIMEOUT_MS = 40000;
+    private static final int MAX_REDIRECTS = 6;
+
+    private final Profile profile;
+    private final String base;
+
+    public XtreamApi(Profile profile) {
+        this.profile = profile;
+        this.base = normalizeHost(profile == null ? "" : profile.host);
+    }
+
+    /** "host:port" / "http://host/path/" -> "http://host/path" (scheme added when missing). */
+    public static String normalizeHost(String raw) {
+        String h = raw == null ? "" : raw.trim();
+        while (h.endsWith("/")) {
+            h = h.substring(0, h.length() - 1);
+        }
+        if (h.length() == 0) {
+            return h;
+        }
+        String lower = h.toLowerCase();
+        if (!lower.startsWith("http://") && !lower.startsWith("https://")) {
+            h = "http://" + h;
+        }
+        return h;
+    }
+
+    public String base() {
+        return base;
+    }
+
+    public String liveUrl(int streamId, String extension) {
+        return streamUrl("live", streamId, extension, "ts");
+    }
+
+    public String vodUrl(int streamId, String extension) {
+        return streamUrl("movie", streamId, extension, "mp4");
+    }
+
+    public String episodeUrl(int episodeId, String extension) {
+        return streamUrl("series", episodeId, extension, "mp4");
+    }
+
+    private String streamUrl(String kind, int id, String extension, String fallbackExt) {
+        String ext = extension == null ? "" : extension.trim().toLowerCase();
+        if (ext.length() == 0) {
+            ext = fallbackExt;
+        }
+        return base + "/" + kind + "/" + enc(profile.username) + "/" + enc(profile.password) + "/" + id + "." + ext;
+    }
+
+    public String actionUrl(String action) {
+        return actionUrl(action, null);
+    }
+
+    public String actionUrl(String action, String extraQuery) {
+        StringBuilder sb = new StringBuilder(base);
+        sb.append("/player_api.php?username=").append(enc(profile.username));
+        sb.append("&password=").append(enc(profile.password));
+        if (action != null && action.length() > 0) {
+            sb.append("&action=").append(action);
+        }
+        if (extraQuery != null && extraQuery.length() > 0) {
+            sb.append("&").append(extraQuery);
+        }
+        return sb.toString();
+    }
+
+    private static String enc(String s) {
+        if (s == null) {
+            return "";
+        }
+        try {
+            return URLEncoder.encode(s, "UTF-8");
+        } catch (Exception e) {
+            return s;
+        }
+    }
+
+    /** Performs the HTTP GET and returns the body. Follows redirects across protocols. */
+    public String fetch(String url) throws IOException {
+        String current = url;
+        for (int redirect = 0; redirect <= MAX_REDIRECTS; redirect++) {
+            HttpURLConnection c = (HttpURLConnection) new URL(current).openConnection();
+            try {
+                c.setConnectTimeout(CONNECT_TIMEOUT_MS);
+                c.setReadTimeout(READ_TIMEOUT_MS);
+                c.setInstanceFollowRedirects(false);
+                c.setRequestProperty("User-Agent", App.USER_AGENT);
+                c.setRequestProperty("Accept", "application/json");
+                int code = c.getResponseCode();
+                if (code == HttpURLConnection.HTTP_MOVED_PERM
+                        || code == HttpURLConnection.HTTP_MOVED_TEMP
+                        || code == HttpURLConnection.HTTP_SEE_OTHER
+                        || code == 307 || code == 308) {
+                    String location = c.getHeaderField("Location");
+                    if (location == null || location.length() == 0) {
+                        throw new IOException("Redirecionamento inválido do servidor");
+                    }
+                    current = new URL(new URL(current), location).toString();
+                    continue;
+                }
+                InputStream in = (code >= 200 && code < 300) ? c.getInputStream() : c.getErrorStream();
+                if (in == null) {
+                    throw new IOException("Servidor respondeu HTTP " + code);
+                }
+                String body = readAll(in);
+                if (code < 200 || code >= 300) {
+                    throw new IOException("Servidor respondeu HTTP " + code);
+                }
+                return body;
+            } finally {
+                c.disconnect();
+            }
+        }
+        throw new IOException("Redirecionamentos demais");
+    }
+
+    private static String readAll(InputStream in) throws IOException {
+        try {
+            ByteArrayOutputStream out = new ByteArrayOutputStream();
+            byte[] buf = new byte[8192];
+            int n;
+            while ((n = in.read(buf)) > 0) {
+                out.write(buf, 0, n);
+            }
+            return new String(out.toByteArray(), "UTF-8");
+        } finally {
+            try {
+                in.close();
+            } catch (IOException ignored) {
+                // nothing to do
+            }
+        }
+    }
+
+    // ---------------------------------------------------------------- parsing
+
+    public static UserInfo parseUserInfo(String json) throws JSONException {
+        JSONObject root = new JSONObject(json);
+        JSONObject ui = root.optJSONObject("user_info");
+        if (ui == null) {
+            throw new JSONException("Resposta inválida: usuário ou senha incorretos");
+        }
+        UserInfo info = new UserInfo();
+        info.username = Json.str(ui, "username");
+        info.status = Json.str(ui, "status");
+        info.expDate = Json.str(ui, "exp_date");
+        info.maxConnections = Json.integer(ui, "max_connections", 0);
+        info.activeConnections = Json.integer(ui, "active_cons", 0);
+        info.trial = "1".equals(Json.str(ui, "is_trial"));
+        JSONObject si = root.optJSONObject("server_info");
+        if (si != null) {
+            info.serverTime = Json.str(si, "time_now");
+        }
+        return info;
+    }
+
+    public static List<Category> parseCategories(String json) throws JSONException {
+        List<Category> out = new ArrayList<Category>();
+        JSONArray arr = new JSONArray(json);
+        for (JSONObject o : Json.objects(arr)) {
+            String name = Json.str(o, "category_name");
+            String id = Json.str(o, "category_id");
+            if (name.length() == 0) {
+                continue;
+            }
+            out.add(new Category(id, name));
+        }
+        return out;
+    }
+
+    public static List<Stream> parseStreams(String json, int type) throws JSONException {
+        List<Stream> out = new ArrayList<Stream>();
+        JSONArray arr = new JSONArray(json);
+        for (JSONObject o : Json.objects(arr)) {
+            Stream s = new Stream();
+            s.id = Json.integer(o, "stream_id", 0);
+            if (s.id == 0) {
+                s.id = Json.integer(o, "id", 0);
+            }
+            s.name = Json.str(o, "name");
+            s.icon = Json.str(o, "stream_icon");
+            s.categoryId = Json.str(o, "category_id");
+            s.extension = Json.str(o, "container_extension");
+            s.rating = Texts.rating(Json.str(o, "rating"));
+            s.added = Json.longer(o, "added", 0);
+            s.type = type;
+            if (s.id != 0 && s.name.length() > 0) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    public static List<Series> parseSeries(String json) throws JSONException {
+        List<Series> out = new ArrayList<Series>();
+        JSONArray arr = new JSONArray(json);
+        for (JSONObject o : Json.objects(arr)) {
+            Series s = new Series();
+            s.id = Json.integer(o, "series_id", 0);
+            if (s.id == 0) {
+                s.id = Json.integer(o, "id", 0);
+            }
+            s.name = Json.str(o, "name");
+            s.cover = Json.str(o, "cover");
+            s.categoryId = Json.str(o, "category_id");
+            s.rating = Texts.rating(Json.str(o, "rating"));
+            s.year = Texts.year(Json.str(o, "releaseDate"));
+            s.plot = Json.str(o, "plot");
+            s.added = Json.longer(o, "last_modified", 0);
+            if (s.id != 0 && s.name.length() > 0) {
+                out.add(s);
+            }
+        }
+        return out;
+    }
+
+    public static SeriesInfo parseSeriesInfo(String json) throws JSONException {
+        JSONObject root = new JSONObject(json);
+        SeriesInfo info = new SeriesInfo();
+        JSONObject meta = root.optJSONObject("info");
+        if (meta != null) {
+            info.name = Json.str(meta, "name");
+            info.cover = Json.str(meta, "cover");
+            info.plot = Json.str(meta, "plot");
+            info.cast = Json.str(meta, "cast");
+            info.director = Json.str(meta, "director");
+            info.genre = Json.str(meta, "genre");
+            info.year = Texts.year(Json.str(meta, "releaseDate"));
+            info.rating = Texts.rating(Json.str(meta, "rating"));
+        }
+
+        Map<Integer, List<Episode>> bySeason = new TreeMap<Integer, List<Episode>>();
+        Object episodesObj = root.opt("episodes");
+        if (episodesObj instanceof JSONObject) {
+            JSONObject episodes = (JSONObject) episodesObj;
+            Iterator<String> keys = episodes.keys();
+            while (keys.hasNext()) {
+                String key = keys.next();
+                int seasonNumber = parseInt(key, 0);
+                JSONArray arr = episodes.optJSONArray(key);
+                if (arr == null) {
+                    continue;
+                }
+                for (JSONObject o : Json.objects(arr)) {
+                    addEpisode(bySeason, o, seasonNumber);
+                }
+            }
+        } else if (episodesObj instanceof JSONArray) {
+            for (JSONObject o : Json.objects((JSONArray) episodesObj)) {
+                addEpisode(bySeason, o, Json.integer(o, "season", 0));
+            }
+        }
+
+        JSONArray seasons = root.optJSONArray("seasons");
+        if (seasons != null) {
+            for (JSONObject o : Json.objects(seasons)) {
+                Season s = new Season();
+                s.number = Json.integer(o, "season_number", 0);
+                s.name = Json.str(o, "name");
+                s.cover = Json.str(o, "cover");
+                List<Episode> eps = bySeason.get(s.number);
+                s.episodeCount = eps == null ? Json.integer(o, "episode_count", 0) : eps.size();
+                if (s.number > 0) {
+                    info.seasons.add(s);
+                }
+            }
+        }
+        if (info.seasons.isEmpty()) {
+            for (Integer seasonNumber : bySeason.keySet()) {
+                Season s = new Season();
+                s.number = seasonNumber;
+                s.name = "Temporada " + seasonNumber;
+                s.episodeCount = bySeason.get(seasonNumber).size();
+                info.seasons.add(s);
+            }
+        }
+        Collections.sort(info.seasons, new Comparator<Season>() {
+            public int compare(Season a, Season b) {
+                return a.number - b.number;
+            }
+        });
+        for (Season s : info.seasons) {
+            List<Episode> eps = bySeason.get(s.number);
+            info.episodes.put(s.number, eps == null ? new ArrayList<Episode>() : eps);
+        }
+        return info;
+    }
+
+    private static void addEpisode(Map<Integer, List<Episode>> bySeason, JSONObject o, int seasonNumber) {
+        Episode e = new Episode();
+        e.id = Json.integer(o, "id", 0);
+        e.title = Json.str(o, "title");
+        e.extension = Json.str(o, "container_extension");
+        e.season = Json.integer(o, "season", seasonNumber);
+        if (e.season <= 0) {
+            e.season = seasonNumber;
+        }
+        e.number = Json.integer(o, "episode_num", 0);
+        JSONObject meta = o.optJSONObject("info");
+        if (meta != null) {
+            e.duration = Json.str(meta, "duration");
+            e.plot = Json.str(meta, "plot");
+            e.rating = Texts.rating(Json.str(meta, "rating"));
+            e.cover = Json.str(meta, "movie_image");
+        }
+        if (e.cover.length() == 0) {
+            e.cover = Json.str(o, "movie_image");
+        }
+        if (e.id == 0) {
+            return;
+        }
+        if (e.title.length() == 0) {
+            e.title = "Episódio " + e.number;
+        }
+        List<Episode> list = bySeason.get(e.season);
+        if (list == null) {
+            list = new ArrayList<Episode>();
+            bySeason.put(e.season, list);
+        }
+        list.add(e);
+    }
+
+    private static int parseInt(String s, int def) {
+        try {
+            return Integer.parseInt(s.trim());
+        } catch (Exception e) {
+            return def;
+        }
+    }
+
+    /** Friendly Portuguese message for a network/parse failure. */
+    public static String describe(Throwable t) {
+        if (t instanceof UnknownHostException) {
+            return "Servidor não encontrado. Verifique o endereço.";
+        }
+        if (t instanceof ConnectException) {
+            return "Não foi possível conectar ao servidor.";
+        }
+        if (t instanceof SocketTimeoutException) {
+            return "O servidor demorou para responder.";
+        }
+        if (t instanceof JSONException) {
+            return "Resposta inválida do servidor. Verifique usuário e senha.";
+        }
+        String m = t.getMessage();
+        if (m == null || m.length() == 0) {
+            m = t.getClass().getSimpleName();
+        }
+        return m;
+    }
+}

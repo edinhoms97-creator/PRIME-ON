@@ -1,0 +1,10 @@
+# downloaded toolchain (JDK, apktool, D8, android.jar) and the signing key
+.toolchain/
+# reference APK / XAPK (not redistributable)
+dropbox/
+# decoded reference app, intermediate files and build output
+work/
+build/
+dist/
+__pycache__/
+*.pyc
