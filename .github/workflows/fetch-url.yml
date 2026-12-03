@@ -8,6 +8,7 @@ on:
   push:
     paths:
       - ".fetch-url-trigger"
+  workflow_dispatch:
 
 permissions:
   contents: write
@@ -19,8 +20,6 @@ concurrency:
 jobs:
   fetch:
     name: Fetch the reference page
-    # Only when the trigger file was added by this push (not when it is removed).
-    if: contains(github.event.head_commit.added, '.fetch-url-trigger') || contains(github.event.head_commit.modified, '.fetch-url-trigger')
     runs-on: ubuntu-latest
     timeout-minutes: 20
     steps:
@@ -28,6 +27,7 @@ jobs:
         uses: actions/checkout@v4
 
       - name: Download the page with curl
+        if: hashFiles('.fetch-url-trigger') != ''
         run: |
           set -euo pipefail
           URL=$(head -n1 .fetch-url-trigger | tr -d '\r\n')
@@ -37,20 +37,24 @@ jobs:
           ls -la out
 
       - name: Set up Python
+        if: hashFiles('.fetch-url-trigger') != ''
         uses: actions/setup-python@v5
         with:
           python-version: "3.11"
 
       - name: Install Playwright and Chromium
+        if: hashFiles('.fetch-url-trigger') != ''
         run: |
           python3 -m pip install --quiet playwright
           python3 -m playwright install --with-deps chromium
 
       - name: Render the page and take screenshots
+        if: hashFiles('.fetch-url-trigger') != ''
         continue-on-error: true
         run: python3 tools/fetch_reference_page.py "$(head -n1 .fetch-url-trigger | tr -d '\r\n')" out
 
       - name: Publish the result
+        if: hashFiles('.fetch-url-trigger') != ''
         env:
           GH_TOKEN: ${{ github.token }}
         run: |
