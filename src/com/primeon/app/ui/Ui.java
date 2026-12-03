@@ -333,13 +333,16 @@ public final class Ui {
         if (group == null) {
             return;
         }
-        group.post(new Runnable() {
+        Runnable focus = new Runnable() {
             public void run() {
                 View child = group.getChildAt(0);
-                if (child != null) {
+                if (child != null && !child.isFocused()) {
                     child.requestFocus();
                 }
             }
-        });
+        };
+        // now, and again after the list has laid out its new children
+        group.post(focus);
+        group.postDelayed(focus, 120L);
     }
 }

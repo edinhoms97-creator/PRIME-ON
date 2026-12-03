@@ -268,6 +268,11 @@ public class PlayerActivity extends BaseActivity {
         aspectMode = Settings.aspect(this);
 
         setupContent(buildUi());
+        root.post(new Runnable() {
+            public void run() {
+                applyAspect();
+            }
+        });
         getWindow().addFlags(WindowManager.LayoutParams.FLAG_KEEP_SCREEN_ON);
 
         initPlayer();
@@ -964,8 +969,11 @@ public class PlayerActivity extends BaseActivity {
         if (playerView == null) {
             return;
         }
-        int screenW = getResources().getDisplayMetrics().widthPixels;
-        int screenH = getResources().getDisplayMetrics().heightPixels;
+        // the app area is the 16:9 box of BaseActivity, not necessarily the whole window
+        int screenW = root != null && root.getWidth() > 0 ? root.getWidth()
+                : getResources().getDisplayMetrics().widthPixels;
+        int screenH = root != null && root.getHeight() > 0 ? root.getHeight()
+                : getResources().getDisplayMetrics().heightPixels;
         int width = screenW;
         int height = screenH;
         int mode = AspectRatioFrameLayout.RESIZE_MODE_FIT;
@@ -1469,6 +1477,18 @@ public class PlayerActivity extends BaseActivity {
             return true;
         }
         return super.onKeyUp(keyCode, event);
+    }
+
+    @Override
+    public void onConfigurationChanged(android.content.res.Configuration newConfig) {
+        super.onConfigurationChanged(newConfig);
+        if (root != null) {
+            root.post(new Runnable() {
+                public void run() {
+                    applyAspect();
+                }
+            });
+        }
     }
 
     // ------------------------------------------------------------------ lifecycle

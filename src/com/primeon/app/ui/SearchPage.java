@@ -450,5 +450,23 @@ public class SearchPage extends Page implements CategoryPanel.Listener, PosterAd
     }
 
     public void onLongClick(PosterItem item) {
+        if (favorites == null) {
+            return;
+        }
+        String type;
+        int id;
+        if (item.kind == PosterItem.KIND_SERIES) {
+            type = "s";
+            id = ((Series) item.ref).id;
+        } else if (item.kind == PosterItem.KIND_CHANNEL) {
+            type = "l";
+            id = ((Stream) item.ref).id;
+        } else {
+            type = "m";
+            id = ((Stream) item.ref).id;
+        }
+        item.favorite = favorites.toggle(Favorites.key(type, id));
+        toast(item.favorite ? "Adicionado aos favoritos" : "Removido dos favoritos");
+        adapter.notifyDataSetChanged();
     }
 }

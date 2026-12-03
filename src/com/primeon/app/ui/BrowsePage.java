@@ -708,14 +708,22 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
             id = ((Stream) item.ref).id;
         }
         boolean added = favorites.toggle(Favorites.key(type, id));
+        item.favorite = added;
         toast(added ? "Adicionado aos favoritos" : "Removido dos favoritos");
-        if (categories.size() > 2) {
-            int favIndex = mode == MODE_LIVE ? 2 : 1;
-            categories.get(favIndex).count = countFavorites();
-            sidebar.updateCategories(categories);
-            sidebar.setSelected(selected);
+        // rebind the visible cards in place so the focus stays on this item
+        adapter.notifyDataSetChanged();
+        for (Category c : categories) {
+            if (CAT_FAV.equals(c.id)) {
+                c.count = countFavorites();
+            }
         }
-        rebuild();
+        sidebar.updateCategories(categories);
+        sidebar.setSelected(selected);
+        Category currentCategory = sidebar.category(selected);
+        if (currentCategory != null && CAT_FAV.equals(currentCategory.id)) {
+            // the item no longer belongs to the list being shown
+            rebuild();
+        }
     }
 
     public void onClick(PosterItem item) {
