@@ -29,8 +29,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Left panel of the catalogue screens (reference images 1 and 2): back arrow, centred
- * logo and close button, "Pesquisa em categorias" field and the category rows.
+ * Left panel of the catalogue screens (reference images 2, 4 and 5): back arrow, section
+ * title, close button, the "Pesquisa em categorias" field and the category rows with their
+ * item counts. The selected row is a white block with black text.
  */
 public class CategoryPanel extends LinearLayout {
 
@@ -44,12 +45,18 @@ public class CategoryPanel extends LinearLayout {
 
     /** Panel width in design units (about one third of the 640-unit screen). */
     public static final int WIDTH = 216;
+    /** Right edge of the rows, the header and the search field (design units). */
+    public static final float CONTENT_RIGHT = 148f;
+
+    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
+    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
     private final List<Category> all = new ArrayList<Category>();
     private final List<Category> shown = new ArrayList<Category>();
     private final CategoryAdapter adapter;
     private final ListView list;
     private final EditText search;
+    private final TextView title;
     private final Listener listener;
 
     public CategoryPanel(Context context, String titleText, boolean showSearch, Listener listener) {
@@ -61,15 +68,15 @@ public class CategoryPanel extends LinearLayout {
         // decorative arc at the left edge (part of a large circle, as in the reference)
         View arc = new View(context);
         arc.setBackground(new ArcDrawable());
-        LinearLayout.LayoutParams arcParams = Ui.lp(Ui.px(10), Ui.px(62));
+        LinearLayout.LayoutParams arcParams = Ui.lp(Ui.px(10), Ui.px(56));
         arcParams.topMargin = Ui.px(6);
         addView(arc, arcParams);
 
-        // header: back arrow, logo, close
+        // header: back arrow, section title, close
         FrameLayout header = new FrameLayout(context);
-        header.setLayoutParams(Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.px(45)));
+        header.setLayoutParams(Ui.lp(MATCH, Ui.px(30)));
 
-        ImageView back = Ui.iconButton(context, IconDrawable.BACK, 15, 26, Color.WHITE);
+        ImageView back = Ui.iconButton(context, IconDrawable.BACK, 12, 22, Color.WHITE);
         back.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (CategoryPanel.this.listener != null) {
@@ -77,17 +84,22 @@ public class CategoryPanel extends LinearLayout {
                 }
             }
         });
-        FrameLayout.LayoutParams backParams = new FrameLayout.LayoutParams(Ui.px(26), Ui.px(26));
+        FrameLayout.LayoutParams backParams = new FrameLayout.LayoutParams(Ui.px(22), Ui.px(22));
         backParams.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
-        backParams.leftMargin = Ui.px(25);
+        backParams.leftMargin = Ui.px(16);
         header.addView(back, backParams);
 
-        FrameLayout.LayoutParams logoParams = new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
-        logoParams.gravity = Gravity.CENTER;
-        header.addView(buildLogo(context), logoParams);
+        title = Ui.caps(context, titleText, 9.5f, Ui.TEXT, true, 0.12f);
+        title.setGravity(Gravity.CENTER);
+        title.setSingleLine(true);
+        Ui.ellipsize(title, 1);
+        FrameLayout.LayoutParams titleParams = new FrameLayout.LayoutParams(MATCH, WRAP);
+        titleParams.gravity = Gravity.CENTER_VERTICAL;
+        titleParams.leftMargin = Ui.px(40);
+        titleParams.rightMargin = Ui.px(WIDTH - CONTENT_RIGHT + 40);
+        header.addView(title, titleParams);
 
-        ImageView close = Ui.iconButton(context, IconDrawable.CLOSE, 14, 26, Color.WHITE);
+        ImageView close = Ui.iconButton(context, IconDrawable.CLOSE, 11, 22, Color.WHITE);
         close.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (CategoryPanel.this.listener != null) {
@@ -95,9 +107,9 @@ public class CategoryPanel extends LinearLayout {
                 }
             }
         });
-        FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(Ui.px(26), Ui.px(26));
-        closeParams.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
-        closeParams.rightMargin = Ui.px(19);
+        FrameLayout.LayoutParams closeParams = new FrameLayout.LayoutParams(Ui.px(22), Ui.px(22));
+        closeParams.gravity = Gravity.START | Gravity.CENTER_VERTICAL;
+        closeParams.leftMargin = Ui.px(CONTENT_RIGHT - 22);
         header.addView(close, closeParams);
         addView(header);
 
@@ -106,27 +118,26 @@ public class CategoryPanel extends LinearLayout {
         if (showSearch) {
             LinearLayout field = Ui.row(context);
             field.setBackground(Ui.shape(Ui.FIELD, 0, 0, 0));
-            LinearLayout.LayoutParams fp = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.px(32));
-            fp.leftMargin = Ui.px(25.6f);
+            LinearLayout.LayoutParams fp = Ui.lp(MATCH, Ui.px(26));
+            fp.leftMargin = Ui.px(16.5f);
             field.setLayoutParams(fp);
 
             ImageView icon = new ImageView(context);
-            icon.setImageDrawable(new IconDrawable(IconDrawable.SEARCH, Color.WHITE, Ui.px(1.6f)));
+            icon.setImageDrawable(new IconDrawable(IconDrawable.SEARCH, Ui.TEXT_DIM, Ui.px(1.4f)));
             icon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            LinearLayout.LayoutParams ip = Ui.lp(Ui.px(34), Ui.px(32));
+            LinearLayout.LayoutParams ip = Ui.lp(Ui.px(26), Ui.px(26));
             ip.leftMargin = Ui.px(2);
             field.addView(icon, ip);
 
             EditText input = new EditText(context);
             input.setHint("Pesquisa em categorias");
-            input.setHintTextColor(Ui.TEXT_FAINT);
-            input.setTextColor(Ui.TEXT);
-            input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(9.6f));
+            Ui.styleInput(input);
+            input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(8.2f));
             input.setSingleLine(true);
             input.setBackgroundColor(0x00000000);
-            input.setPadding(0, 0, Ui.px(8), 0);
+            input.setPadding(0, 0, Ui.px(6), 0);
             input.setImeOptions(EditorInfo.IME_ACTION_SEARCH);
-            input.setLayoutParams(Ui.lp(0, ViewGroup.LayoutParams.MATCH_PARENT, 1f));
+            input.setLayoutParams(Ui.lp(0, MATCH, 1f));
             input.addTextChangedListener(new TextWatcher() {
                 public void beforeTextChanged(CharSequence s, int start, int count, int after) {
                 }
@@ -143,10 +154,13 @@ public class CategoryPanel extends LinearLayout {
             searchField = input;
         } else {
             View gap = new View(context);
-            gap.setLayoutParams(Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.px(10)));
+            gap.setLayoutParams(Ui.lp(MATCH, Ui.px(8)));
             addView(gap);
         }
         search = searchField;
+
+        View listGap = new View(context);
+        addView(listGap, Ui.lp(MATCH, Ui.px(5)));
 
         adapter = new CategoryAdapter(context, new CategoryAdapter.OnSelect() {
             public void onSelect(int index) {
@@ -167,39 +181,11 @@ public class CategoryPanel extends LinearLayout {
         list.setBackgroundColor(Color.TRANSPARENT);
         list.setVerticalScrollBarEnabled(false);
         list.setClipToPadding(false);
-        addView(list, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, 0, 1f));
+        addView(list, Ui.lp(MATCH, 0, 1f));
     }
 
-    private View buildLogo(Context context) {
-        LinearLayout box = Ui.row(context);
-        box.setGravity(Gravity.CENTER);
-
-        ImageView icon = new ImageView(context);
-        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        int resId = context.getResources().getIdentifier("ic_launcher", "mipmap",
-                context.getPackageName());
-        boolean loaded = false;
-        if (resId != 0) {
-            try {
-                icon.setImageResource(resId);
-                loaded = true;
-            } catch (Exception ignored) {
-                loaded = false;
-            }
-        }
-        if (!loaded) {
-            icon.setImageDrawable(new IconDrawable(IconDrawable.PLAY, Color.WHITE, 0));
-            icon.setBackground(Ui.shape(Ui.ACCENT, 4, 0, 0));
-            icon.setPadding(Ui.px(4), Ui.px(4), Ui.px(4), Ui.px(4));
-        }
-        box.addView(icon, Ui.lp(Ui.px(19), Ui.px(19)));
-
-        TextView name = Ui.caps(context, "PRIME ON", 10.5f, Color.WHITE, true, 0.14f);
-        LinearLayout.LayoutParams nameParams = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
-        nameParams.leftMargin = Ui.px(5);
-        box.addView(name, nameParams);
-        return box;
+    public void setTitle(String text) {
+        title.setText(text == null ? "" : text.toUpperCase(Ui.PT_BR));
     }
 
     /** Replaces the categories and selects the first one. */
@@ -227,7 +213,12 @@ public class CategoryPanel extends LinearLayout {
                 shown.add(c);
             }
         }
-        adapter.setItems(shown);
+        if (adapter.sameItems(shown)) {
+            // only the counts changed: keep the scroll position and the focus
+            adapter.rebindVisible(list);
+        } else {
+            adapter.setItems(shown);
+        }
         if (notify && listener != null && !shown.isEmpty()) {
             listener.onCategory(0);
         }
@@ -237,8 +228,10 @@ public class CategoryPanel extends LinearLayout {
         return adapter.category(index);
     }
 
+    /** Highlights a row without resetting the list (the focus and the scroll are kept). */
     public void setSelected(int index) {
         adapter.setSelected(index);
+        adapter.rebindVisible(list);
     }
 
     public int count() {
@@ -259,13 +252,13 @@ public class CategoryPanel extends LinearLayout {
         }
     }
 
-    /** Thin grey arc at the top-left corner of the panel. */
+    /** Thin gray arc at the top-left corner of the panel. */
     private static final class ArcDrawable extends Drawable {
         private final Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
 
         ArcDrawable() {
             paint.setStyle(Paint.Style.STROKE);
-            paint.setStrokeWidth(Math.max(1f, Ui.px(0.7f)));
+            paint.setStrokeWidth(Math.max(1f, Ui.px(0.6f)));
             paint.setColor(0xFF6E6E6E);
             paint.setStrokeCap(Paint.Cap.ROUND);
         }

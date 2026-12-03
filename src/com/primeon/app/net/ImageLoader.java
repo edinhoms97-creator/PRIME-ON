@@ -4,6 +4,8 @@ import android.graphics.Bitmap;
 import android.graphics.BitmapFactory;
 import android.graphics.Canvas;
 import android.graphics.Color;
+import android.graphics.ColorMatrix;
+import android.graphics.ColorMatrixColorFilter;
 import android.graphics.Paint;
 import android.graphics.RectF;
 import android.os.Handler;
@@ -12,6 +14,7 @@ import android.util.LruCache;
 import android.widget.ImageView;
 
 import com.primeon.app.App;
+import com.primeon.app.model.Settings;
 
 import java.io.ByteArrayOutputStream;
 import java.io.InputStream;
@@ -38,6 +41,19 @@ public final class ImageLoader {
     private static final ExecutorService POOL = Executors.newFixedThreadPool(4);
     private static final Handler MAIN = new Handler(Looper.getMainLooper());
 
+    /** Saturation 0: used when the "gray artwork" option is on. */
+    private static final ColorMatrixColorFilter GRAY = grayFilter();
+
+    private static ColorMatrixColorFilter grayFilter() {
+        ColorMatrix matrix = new ColorMatrix();
+        matrix.setSaturation(0f);
+        return new ColorMatrixColorFilter(matrix);
+    }
+
+    private static void applyArtStyle(ImageView view) {
+        view.setColorFilter(Settings.grayArt(view.getContext()) ? GRAY : null);
+    }
+
     private ImageLoader() {
     }
 
@@ -46,6 +62,7 @@ public final class ImageLoader {
         if (view == null) {
             return;
         }
+        applyArtStyle(view);
         if (url == null || url.length() == 0) {
             view.setTag(null);
             view.setImageDrawable(null);
@@ -89,6 +106,7 @@ public final class ImageLoader {
         if (view == null) {
             return;
         }
+        applyArtStyle(view);
         if (url == null || url.length() == 0) {
             view.setTag(null);
             view.setImageDrawable(null);

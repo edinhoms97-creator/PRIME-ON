@@ -9,6 +9,7 @@ import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.ListView;
 import android.widget.TextView;
 
 import com.primeon.app.model.Category;
@@ -17,9 +18,9 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Category rows of the left panel, as in the reference screens: optional yellow key,
- * name on the left, item count on the right, thin divider between rows and a solid blue
- * background for the selected row.
+ * Category rows of the left panel, as in the reference screens: optional key icon, name on
+ * the left, item count on the right, thin divider between rows. The selected row is a solid
+ * white block with black text; the focused row gets a white ring.
  */
 public class CategoryAdapter extends BaseAdapter {
 
@@ -27,12 +28,13 @@ public class CategoryAdapter extends BaseAdapter {
         void onSelect(int index);
     }
 
-    public static final int ROW_HEIGHT = 33;
-    private static final float ROW_LEFT = 25.6f;
-    private static final float ROW_RIGHT = 7.2f;
-    private static final float TEXT_LEFT = 32.8f;
-    private static final float TEXT_LEFT_KEY = 48f;
-    private static final float COUNT_RIGHT = 24f;
+    public static final float ROW_HEIGHT = 22.5f;
+    private static final float ROW_LEFT = 16.5f;
+    private static final float ROW_RIGHT = CategoryPanel.WIDTH - CategoryPanel.CONTENT_RIGHT;
+    private static final float TEXT_LEFT = 32f;
+    private static final float TEXT_LEFT_KEY = 37f;
+    private static final float COUNT_RIGHT = CategoryPanel.WIDTH - CategoryPanel.CONTENT_RIGHT + 5;
+    private static final float COUNT_WIDTH = 26f;
 
     private final Context context;
     private final List<Category> items = new ArrayList<Category>();
@@ -55,9 +57,34 @@ public class CategoryAdapter extends BaseAdapter {
         notifyDataSetChanged();
     }
 
+    /** True when {@code list} has the same categories, in the same order, as the current ones. */
+    public boolean sameItems(List<Category> list) {
+        if (list.size() != items.size()) {
+            return false;
+        }
+        for (int i = 0; i < list.size(); i++) {
+            if (!list.get(i).id.equals(items.get(i).id)) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Rebinds the rows that are on screen (counts and selection) without resetting the list. */
+    public void rebindVisible(ListView list) {
+        int first = list.getFirstVisiblePosition();
+        for (int i = 0; i < list.getChildCount(); i++) {
+            View child = list.getChildAt(i);
+            int position = first + i;
+            if (child != null && position >= 0 && position < items.size()) {
+                bind(child, position);
+            }
+        }
+    }
+
+    /** Changes the highlighted row; the panel rebinds the rows that are on screen. */
     public void setSelected(int index) {
         selected = index;
-        notifyDataSetChanged();
     }
 
     public int getSelected() {
@@ -91,6 +118,17 @@ public class CategoryAdapter extends BaseAdapter {
         TextView name;
         TextView count;
         View border;
+        boolean selected;
+        boolean locked;
+
+        void apply(boolean focused) {
+            box.setBackgroundColor(selected ? Ui.ACCENT : (focused ? 0xFF1E1E1E : 0x00000000));
+            name.setTextColor(selected ? Ui.TEXT_INVERSE : Ui.TEXT);
+            count.setTextColor(selected ? 0xFF3A3A3A : Ui.TEXT_DIM);
+            key.setImageDrawable(new IconDrawable(IconDrawable.KEY,
+                    selected ? Ui.TEXT_INVERSE : Ui.KEY, Ui.px(1.5f)));
+            border.setVisibility(focused ? View.VISIBLE : View.GONE);
+        }
     }
 
     private static FrameLayout.LayoutParams params(int width, int height, int gravity) {
@@ -100,7 +138,7 @@ public class CategoryAdapter extends BaseAdapter {
     }
 
     public View getView(int position, View convertView, ViewGroup parent) {
-        Holder h;
+        final Holder h;
         if (convertView == null) {
             h = new Holder();
             h.root = new FrameLayout(context);
@@ -112,6 +150,8 @@ public class CategoryAdapter extends BaseAdapter {
                     ViewGroup.LayoutParams.MATCH_PARENT, Gravity.TOP | Gravity.START);
             boxParams.leftMargin = Ui.px(ROW_LEFT);
             boxParams.rightMargin = Ui.px(ROW_RIGHT);
+            boxParams.topMargin = Ui.px(1.5f);
+            boxParams.bottomMargin = Ui.px(1.5f);
             h.root.addView(h.box, boxParams);
 
             h.divider = new View(context);
@@ -123,57 +163,69 @@ public class CategoryAdapter extends BaseAdapter {
             h.root.addView(h.divider, dividerParams);
 
             h.key = new ImageView(context);
-            h.key.setImageDrawable(new IconDrawable(IconDrawable.KEY, Ui.KEY, Ui.px(2.2f)));
             h.key.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            h.root.addView(h.key, params(Ui.px(11), Ui.px(11), Gravity.CENTER_VERTICAL | Gravity.START));
+            h.root.addView(h.key, params(Ui.px(9), Ui.px(9), Gravity.CENTER_VERTICAL | Gravity.START));
 
-            h.name = Ui.label(context, "", 11.2f, Ui.TEXT, false);
+            h.name = Ui.label(context, "", 8.2f, Ui.TEXT, false);
             h.name.setGravity(Gravity.CENTER_VERTICAL);
             Ui.ellipsize(h.name, 1);
             h.root.addView(h.name, params(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_VERTICAL | Gravity.START));
 
-            h.count = Ui.label(context, "", 11f, Ui.TEXT_DIM, false);
+            h.count = Ui.label(context, "", 8f, Ui.TEXT_DIM, false);
             h.count.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
-            h.root.addView(h.count, params(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_VERTICAL | Gravity.END));
+            h.root.addView(h.count, params(Ui.px(COUNT_WIDTH),
+                    ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_VERTICAL | Gravity.START));
 
             h.border = new View(context);
-            h.border.setBackground(Ui.shape(0x00000000, 0, Color.WHITE, 1.5f));
+            h.border.setBackground(Ui.shape(0x00000000, 1.5f, Color.WHITE, 1.2f));
             h.border.setVisibility(View.GONE);
             FrameLayout.LayoutParams borderParams = params(ViewGroup.LayoutParams.MATCH_PARENT,
                     ViewGroup.LayoutParams.MATCH_PARENT, Gravity.TOP | Gravity.START);
-            borderParams.leftMargin = Ui.px(ROW_LEFT);
-            borderParams.rightMargin = Ui.px(ROW_RIGHT);
+            borderParams.leftMargin = Ui.px(ROW_LEFT - 1.5f);
+            borderParams.rightMargin = Ui.px(ROW_RIGHT - 1.5f);
             h.root.addView(h.border, borderParams);
 
-            Ui.focusable(h.root, h.border);
+            h.root.setFocusable(true);
+            h.root.setFocusableInTouchMode(false);
+            h.root.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+                public void onFocusChange(View v, boolean hasFocus) {
+                    h.apply(hasFocus);
+                }
+            });
+            Ui.hover(h.root);
             convertView = h.root;
             convertView.setTag(h);
         } else {
             h = (Holder) convertView.getTag();
         }
+        bind(convertView, position);
+        return convertView;
+    }
 
+    /** Binds the category at {@code position} to an existing row (used by the panel too). */
+    public void bind(View convertView, int position) {
+        Holder h = (Holder) convertView.getTag();
         Category c = items.get(position);
-        boolean isSelected = position == selected;
+        h.selected = position == selected;
+        h.locked = c.locked;
         h.name.setText(c.name);
         h.count.setText(String.valueOf(c.count));
-        h.count.setTextColor(isSelected ? Ui.TEXT : Ui.TEXT_DIM);
-        h.box.setBackgroundColor(isSelected ? Ui.ACCENT : 0x00000000);
-        h.divider.setVisibility(position > 0 && !isSelected ? View.VISIBLE : View.GONE);
-        h.border.setVisibility(View.GONE);
-
+        h.divider.setVisibility(position > 0 && !h.selected ? View.VISIBLE : View.GONE);
         h.key.setVisibility(c.locked ? View.VISIBLE : View.GONE);
+
         FrameLayout.LayoutParams nameParams = (FrameLayout.LayoutParams) h.name.getLayoutParams();
         nameParams.leftMargin = Ui.px(c.locked ? TEXT_LEFT_KEY : TEXT_LEFT);
-        nameParams.rightMargin = Ui.px(COUNT_RIGHT + 14);
+        nameParams.rightMargin = Ui.px(COUNT_RIGHT + COUNT_WIDTH + 2);
         h.name.setLayoutParams(nameParams);
         FrameLayout.LayoutParams keyParams = (FrameLayout.LayoutParams) h.key.getLayoutParams();
-        keyParams.leftMargin = Ui.px(TEXT_LEFT);
+        keyParams.leftMargin = Ui.px(ROW_LEFT + 5);
         h.key.setLayoutParams(keyParams);
         FrameLayout.LayoutParams countParams = (FrameLayout.LayoutParams) h.count.getLayoutParams();
-        countParams.rightMargin = Ui.px(COUNT_RIGHT);
+        countParams.leftMargin = Ui.px(CategoryPanel.CONTENT_RIGHT - 5 - COUNT_WIDTH);
         h.count.setLayoutParams(countParams);
+
+        h.apply(h.root.isFocused());
 
         final int index = position;
         h.root.setOnClickListener(new View.OnClickListener() {
@@ -183,6 +235,5 @@ public class CategoryAdapter extends BaseAdapter {
                 }
             }
         });
-        return convertView;
     }
 }

@@ -1,12 +1,10 @@
 package com.primeon.app.ui;
 
 import android.app.Activity;
-import android.graphics.Color;
 import android.view.Gravity;
 import android.view.KeyEvent;
 import android.view.View;
 import android.view.ViewGroup;
-import android.view.WindowManager;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
@@ -15,6 +13,7 @@ import android.widget.Toast;
 /**
  * Shared plumbing: 16:9 letterboxed content, immersive full screen, toasts and small
  * focus-friendly overlays (dialog and menu) that work with touch and with a TV remote.
+ * Every overlay follows the black / white / gray palette.
  */
 public abstract class BaseActivity extends Activity {
 
@@ -22,18 +21,20 @@ public abstract class BaseActivity extends Activity {
         void onSelect(int index);
     }
 
+    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
+    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+
     protected FrameLayout root;
     private FrameLayout overlay;
     private Toast toast;
 
     protected void setupContent(View content) {
         Ui.init(this);
-        getWindow().setFlags(WindowManager.LayoutParams.FLAG_FULLSCREEN,
-                WindowManager.LayoutParams.FLAG_FULLSCREEN);
+        getWindow().setFlags(android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN,
+                android.view.WindowManager.LayoutParams.FLAG_FULLSCREEN);
         root = new FrameLayout(this);
         root.setBackgroundColor(Ui.BG);
-        root.addView(content, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(content, new FrameLayout.LayoutParams(MATCH, MATCH));
         setContentView(AspectLayout.wrap(this, root));
         Ui.immersive(getWindow());
     }
@@ -72,44 +73,39 @@ public abstract class BaseActivity extends Activity {
                            final View.OnClickListener onPositive) {
         FrameLayout box = newOverlay();
         LinearLayout panel = Ui.column(this);
-        panel.setBackground(Ui.shape(0xFF0E0E12, 8, Ui.DIVIDER, 1));
+        panel.setBackground(Ui.shape(0xFF101010, 8, Ui.LINE, 1));
         panel.setPadding(Ui.px(18), Ui.px(16), Ui.px(18), Ui.px(14));
-        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(Ui.px(400),
-                ViewGroup.LayoutParams.WRAP_CONTENT);
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(Ui.px(400), WRAP);
         panelParams.gravity = Gravity.CENTER;
         box.addView(panel, panelParams);
 
-        TextView titleView = Ui.label(this, title, 15, Ui.TEXT, true);
-        panel.addView(titleView, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
+        TextView titleView = Ui.label(this, title, 14, Ui.TEXT, true);
+        panel.addView(titleView, Ui.lp(MATCH, WRAP));
 
-        TextView messageView = Ui.label(this, message, 12, Ui.TEXT_DIM, false);
+        TextView messageView = Ui.label(this, message, 10.5f, Ui.TEXT_DIM, false);
         messageView.setLineSpacing(Ui.px(2), 1f);
         Ui.ellipsize(messageView, 9);
-        LinearLayout.LayoutParams messageParams = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams messageParams = Ui.lp(MATCH, WRAP);
         messageParams.topMargin = Ui.px(8);
         panel.addView(messageView, messageParams);
 
         LinearLayout buttons = Ui.row(this);
         buttons.setGravity(Gravity.END);
-        LinearLayout.LayoutParams buttonsParams = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
+        LinearLayout.LayoutParams buttonsParams = Ui.lp(MATCH, WRAP);
         buttonsParams.topMargin = Ui.px(14);
         panel.addView(buttons, buttonsParams);
 
         if (negative != null) {
-            TextView cancel = Ui.button(this, negative, Ui.BUTTON, new View.OnClickListener() {
+            FrameLayout cancel = Ui.button(this, negative, false, new View.OnClickListener() {
                 public void onClick(View v) {
                     dismissDialog();
                 }
             });
-            LinearLayout.LayoutParams cp = Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.WRAP_CONTENT);
+            LinearLayout.LayoutParams cp = Ui.lp(WRAP, Ui.px(24));
             cp.rightMargin = Ui.px(8);
             buttons.addView(cancel, cp);
         }
-        TextView confirm = Ui.button(this, positive, Ui.ACCENT, new View.OnClickListener() {
+        final FrameLayout confirm = Ui.button(this, positive, true, new View.OnClickListener() {
             public void onClick(View v) {
                 dismissDialog();
                 if (onPositive != null) {
@@ -117,11 +113,9 @@ public abstract class BaseActivity extends Activity {
                 }
             }
         });
-        buttons.addView(confirm, Ui.lp(ViewGroup.LayoutParams.WRAP_CONTENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT));
+        buttons.addView(confirm, Ui.lp(WRAP, Ui.px(24)));
 
-        root.addView(box, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
+        root.addView(box, new FrameLayout.LayoutParams(MATCH, MATCH));
         confirm.requestFocus();
     }
 
@@ -129,32 +123,22 @@ public abstract class BaseActivity extends Activity {
     public void showMenu(String title, final String[] items, int selected, final MenuCallback cb) {
         FrameLayout box = newOverlay();
         LinearLayout panel = Ui.column(this);
-        panel.setBackground(Ui.shape(0xFF0E0E12, 6, Ui.DIVIDER, 1));
+        panel.setBackground(Ui.shape(0xFF101010, 6, Ui.LINE, 1));
         panel.setPadding(Ui.px(8), Ui.px(10), Ui.px(8), Ui.px(10));
-        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(Ui.px(240),
-                ViewGroup.LayoutParams.WRAP_CONTENT);
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(Ui.px(250), WRAP);
         panelParams.gravity = Gravity.CENTER;
         box.addView(panel, panelParams);
 
-        TextView titleView = Ui.caps(this, title, 10f, Ui.TEXT_DIM, true, 0.1f);
-        LinearLayout.LayoutParams titleParams = Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT,
-                ViewGroup.LayoutParams.WRAP_CONTENT);
+        TextView titleView = Ui.caps(this, title, 9f, Ui.TEXT_DIM, true, 0.1f);
+        LinearLayout.LayoutParams titleParams = Ui.lp(MATCH, WRAP);
         titleParams.bottomMargin = Ui.px(6);
         panel.addView(titleView, titleParams);
 
-        TextView focusRow = null;
-        TextView firstRow = null;
+        FrameLayout focusRow = null;
+        FrameLayout firstRow = null;
         for (int i = 0; i < items.length; i++) {
             final int index = i;
-            TextView row = Ui.label(this, items[i], 10.5f, Ui.TEXT, false);
-            row.setGravity(Gravity.CENTER_VERTICAL);
-            row.setPadding(Ui.px(10), 0, Ui.px(10), 0);
-            row.setBackground(Ui.rowBackground(i == selected));
-            row.setFocusable(true);
-            row.setFocusableInTouchMode(false);
-            row.setClickable(true);
-            Ui.hover(row);
-            row.setOnClickListener(new View.OnClickListener() {
+            FrameLayout row = Ui.optionRow(this, items[i], i == selected, new View.OnClickListener() {
                 public void onClick(View v) {
                     dismissDialog();
                     if (cb != null) {
@@ -162,7 +146,7 @@ public abstract class BaseActivity extends Activity {
                     }
                 }
             });
-            panel.addView(row, Ui.lp(ViewGroup.LayoutParams.MATCH_PARENT, Ui.px(28)));
+            panel.addView(row, Ui.lp(MATCH, Ui.px(25)));
             if (firstRow == null) {
                 firstRow = row;
             }
@@ -171,9 +155,8 @@ public abstract class BaseActivity extends Activity {
             }
         }
 
-        root.addView(box, new FrameLayout.LayoutParams(
-                ViewGroup.LayoutParams.MATCH_PARENT, ViewGroup.LayoutParams.MATCH_PARENT));
-        TextView target = focusRow == null ? firstRow : focusRow;
+        root.addView(box, new FrameLayout.LayoutParams(MATCH, MATCH));
+        FrameLayout target = focusRow == null ? firstRow : focusRow;
         if (target != null) {
             target.requestFocus();
         }
@@ -213,9 +196,5 @@ public abstract class BaseActivity extends Activity {
             return true;
         }
         return super.dispatchKeyEvent(event);
-    }
-
-    protected static int withAlpha(int color, int alpha) {
-        return Color.argb(alpha, Color.red(color), Color.green(color), Color.blue(color));
     }
 }

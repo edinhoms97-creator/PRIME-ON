@@ -1,7 +1,6 @@
 package com.primeon.app.ui;
 
 import android.graphics.Color;
-import android.graphics.drawable.StateListDrawable;
 import android.os.Handler;
 import android.view.Gravity;
 import android.view.View;
@@ -11,377 +10,306 @@ import android.widget.HorizontalScrollView;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ProgressBar;
+import android.widget.ScrollView;
 import android.widget.TextView;
 
 import com.primeon.app.model.Category;
-import com.primeon.app.model.Favorites;
+import com.primeon.app.model.Episode;
+import com.primeon.app.model.History;
 import com.primeon.app.model.Profile;
 import com.primeon.app.model.Series;
 import com.primeon.app.model.Settings;
 import com.primeon.app.model.Stream;
+import com.primeon.app.model.WatchList;
 import com.primeon.app.net.ImageLoader;
 import com.primeon.app.net.Repository;
-import com.primeon.app.util.Texts;
 
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
+import java.util.HashSet;
 import java.util.List;
 import java.util.Map;
-import java.util.Random;
+import java.util.Set;
 
 /**
- * Home screen (reference image 3): full-bleed hero with a black fade on the left, title
- * logo, rating, "Play" / "Favoritos" pills, two poster rows and the vertical icon rail.
- * The rail is the main navigation: Busca, Início, Canais, Filmes, Séries and Config.
+ * Home screen (reference image 1): the top bar, a full-bleed hero with the genre pills, the
+ * title, the meta line and the "Assistir" / "Mais informações" pills, the carousel dots and
+ * the sections below it (Em alta, Histórico, Adicionados recentemente, Watch List, Filmes,
+ * Séries, Canais ao vivo). Focusing a poster of the first section previews it in the hero.
+ * Every row is fed by the same data as the other screens, so what the user does elsewhere
+ * (watching, saving to the Watch List) shows up here on the next visit.
  */
-public class HomePage extends Page {
+public class HomePage extends Page implements TopBar.Listener {
 
     private static final int ROW_LIMIT = 30;
-    private static final int FEATURED = 6;
+    private static final int FEATURED = 8;
     private static final long ROTATE_MS = 10000L;
-    private static final float TILE_W = 57f;
-    private static final float TILE_H = 84f;
-    private static final float HERO_HEIGHT = 176f;
-    private static final float CONTENT_LEFT = 47f;
-    private static final float TITLE_MAX_WIDTH = 250f;
-    private static final float TITLE_MAX_SIZE = 30f;
-    private static final float TITLE_MIN_SIZE = 13f;
+    private static final float TILE_W = 80f;
+    private static final float TILE_H = 118.5f;
+    private static final float CHANNEL_H = 83f;
+    /** Height of the hero content area; the picture goes a little lower, under the first row. */
+    private static final float HERO_HEIGHT = 170f;
+    private static final float HERO_IMAGE_HEIGHT = 200f;
+    private static final float CONTENT_LEFT = 28f;
+    private static final float TITLE_MAX_WIDTH = 330f;
+    private static final float TITLE_MAX_SIZE = 25f;
+    private static final float TITLE_MIN_SIZE = 12f;
 
-    private static final int RAIL_SEARCH = 0;
-    private static final int RAIL_HOME = 1;
-    private static final int RAIL_LIVE = 2;
-    private static final int RAIL_MOVIES = 3;
-    private static final int RAIL_SERIES = 4;
-    private static final int RAIL_CONFIG = 5;
-    private static final int RAIL_EXPAND = 6;
-    private static final int RAIL_PLUS = 7;
-    private static final int RAIL_SHUFFLE = 8;
-
-    private static final int[] RAIL_ICONS = {
-            IconDrawable.SEARCH, IconDrawable.HOME, IconDrawable.TV, IconDrawable.MOVIE,
-            IconDrawable.SERIES, IconDrawable.GEAR, IconDrawable.EXPAND, IconDrawable.PLUS,
-            IconDrawable.SHUFFLE
-    };
-    private static final float[] RAIL_Y = {52f, 79f, 106f, 133f, 160f, 187f, 218f, 244f, 270f};
+    private static final int STYLE_POSTER = 0;
+    private static final int STYLE_HISTORY = 1;
+    private static final int STYLE_CHANNEL = 2;
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
+    /** A card of a section: the item it shows and the row it belongs to. */
+    private static final class Tile {
+        final PosterItem item;
+        final Cards.Card card;
+        final int row;
+
+        Tile(PosterItem item, Cards.Card card, int row) {
+            this.item = item;
+            this.card = card;
+            this.row = row;
+        }
+    }
+
+    /** One section of the home: title, "Ver tudo" link and a horizontal strip of cards. */
+    private static final class Row {
+        final String title;
+        final int section;
+        final int style;
+        final List<PosterItem> items = new ArrayList<PosterItem>();
+        LinearLayout box;
+        LinearLayout strip;
+
+        Row(String title, int section, int style) {
+            this.title = title;
+            this.section = section;
+            this.style = style;
+        }
+    }
+
     private final Handler handler = new Handler();
     private final FrameLayout body;
-    private final ImageView heroImage;
-    private final View heroLeft;
-    private final View heroBottom;
+    private final ScrollView scroll;
     private final LinearLayout column;
+    private final TopBar topBar;
+
+    private final FrameLayout hero;
+    private final ImageView heroImage;
+    private final LinearLayout pills;
+    private final TextView titleView;
+    private final LinearLayout metaRow;
+    private final ImageView starIcon;
+    private final TextView metaText;
+    private final FrameLayout playButton;
+    private final FrameLayout infoButton;
+    private final LinearLayout dots;
     private final LinearLayout rowsBox;
-    private final TextView tagLabel;
-    private final TextView titleHead;
-    private final TextView titleTail;
-    private final TextView subTitle;
-    private final LinearLayout ratingRow;
-    private final TextView ratingText;
-    private final LinearLayout streamsRow;
-    private final TextView streamsCount;
-    private final TextView streamsLabel;
-    private final TextView playButton;
-    private final TextView favButton;
-    private final HorizontalScrollView[] scrolls = new HorizontalScrollView[2];
-    private final LinearLayout[] rowViews = new LinearLayout[2];
-    private final View[] arrows = new View[2];
-    private final int[] railIds = new int[RAIL_ICONS.length];
-    private final Map<View, PosterItem> tileItems = new HashMap<View, PosterItem>();
+
     private final ProgressBar progress;
     private final LinearLayout errorBox;
     private final TextView errorText;
 
+    private final List<Row> rows = new ArrayList<Row>();
+    private final Map<View, Tile> tiles = new HashMap<View, Tile>();
+
+    private final List<Category> liveCategories = new ArrayList<Category>();
     private final List<Category> vodCategories = new ArrayList<Category>();
     private final List<Category> seriesCategories = new ArrayList<Category>();
+    private final List<Stream> live = new ArrayList<Stream>();
     private final List<Stream> movies = new ArrayList<Stream>();
     private final List<Series> series = new ArrayList<Series>();
-    private final List<PosterItem> featured = new ArrayList<PosterItem>();
-    private final List<PosterItem>[] rowItems = new List[]{new ArrayList<PosterItem>(),
-            new ArrayList<PosterItem>()};
     private final Map<String, String> categoryNames = new HashMap<String, String>();
-    private final Map<String, Integer> categoryCounts = new HashMap<String, Integer>();
+    private final Map<Integer, Stream> liveById = new HashMap<Integer, Stream>();
+    private final Map<Integer, Stream> movieById = new HashMap<Integer, Stream>();
+    private final Map<Integer, Series> seriesById = new HashMap<Integer, Series>();
+    private final Map<String, History.Entry> historyByKey = new HashMap<String, History.Entry>();
+    private final Set<String> hidden = new HashSet<String>();
 
-    private Favorites favorites;
+    private final List<PosterItem> featured = new ArrayList<PosterItem>();
+    private List<PosterItem> trending = new ArrayList<PosterItem>();
+    private List<PosterItem> recent = new ArrayList<PosterItem>();
+    private List<PosterItem> topMovies = new ArrayList<PosterItem>();
+    private List<PosterItem> topSeries = new ArrayList<PosterItem>();
+    private List<PosterItem> topChannels = new ArrayList<PosterItem>();
+    private List<String> watchKeys = new ArrayList<String>();
+
+    private WatchList watchList;
     private String profileId = "";
     private boolean loaded;
     private boolean loading;
     private boolean visible;
-    private boolean expanded;
     private int pending;
     private String error;
+    private int failures;
     private int heroIndex;
     private PosterItem current;
+    /** Key of the card that had the focus (or "hero" for the hero buttons); null at first. */
+    private String focusKey;
+    private int focusRow = -1;
+    /** Bumped on every reload: callbacks of an older load are ignored. */
+    private int generation;
 
     private final Runnable rotate = new Runnable() {
         public void run() {
             if (!visible) {
                 return;
             }
-            if (featured.size() > 1 && !expanded && !playButton.isFocused() && !favButton.isFocused()) {
-                heroIndex = (heroIndex + 1) % featured.size();
-                bindHero(featured.get(heroIndex));
-            }
             handler.postDelayed(this, ROTATE_MS);
+            if (featured.size() < 2 || focusHoldsHero()) {
+                return;
+            }
+            heroIndex = (heroIndex + 1) % featured.size();
+            bindHero(featured.get(heroIndex));
         }
     };
 
-    @SuppressWarnings("unchecked")
     public HomePage(HomeActivity home) {
         super(home);
         body = new FrameLayout(home);
         addView(body, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        // hero backdrop with the black fades
+        scroll = new ScrollView(home);
+        scroll.setVerticalScrollBarEnabled(false);
+        scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        scroll.setFocusable(false);
+        body.addView(scroll, new FrameLayout.LayoutParams(MATCH, MATCH));
+
+        column = Ui.column(home);
+        scroll.addView(column, new FrameLayout.LayoutParams(MATCH, WRAP));
+
+        // ---- hero: picture with the black fades, then the text block
+        hero = new FrameLayout(home);
+        hero.setClipChildren(false);
+        column.addView(hero, Ui.lp(MATCH, Ui.px(HERO_HEIGHT)));
+
         heroImage = new ImageView(home);
         heroImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
         heroImage.setBackgroundColor(Color.BLACK);
-        body.addView(heroImage, new FrameLayout.LayoutParams(MATCH, Ui.px(HERO_HEIGHT)));
+        hero.addView(heroImage, new FrameLayout.LayoutParams(MATCH, Ui.px(HERO_IMAGE_HEIGHT)));
 
-        heroLeft = new View(home);
-        heroLeft.setBackground(Backdrop.fadeLeft(250, 255));
-        body.addView(heroLeft, new FrameLayout.LayoutParams(Ui.px(250), Ui.px(HERO_HEIGHT)));
+        View heroLeft = new View(home);
+        heroLeft.setBackground(Backdrop.fadeLeft(270, 255));
+        hero.addView(heroLeft, new FrameLayout.LayoutParams(Ui.px(270), Ui.px(HERO_IMAGE_HEIGHT)));
 
-        heroBottom = new View(home);
+        View heroBottom = new View(home);
         heroBottom.setBackground(Backdrop.fadeBottom(255));
-        FrameLayout.LayoutParams bottomParams = new FrameLayout.LayoutParams(MATCH, Ui.px(74));
-        bottomParams.gravity = Gravity.BOTTOM;
-        body.addView(heroBottom, bottomParams);
+        FrameLayout.LayoutParams bottomParams = new FrameLayout.LayoutParams(MATCH, Ui.px(96));
+        bottomParams.topMargin = Ui.px(HERO_IMAGE_HEIGHT - 96);
+        hero.addView(heroBottom, bottomParams);
 
-        // content column
-        column = Ui.column(home);
-        column.setPadding(0, Ui.px(40), 0, 0);
-        FrameLayout.LayoutParams columnParams = new FrameLayout.LayoutParams(MATCH, MATCH);
-        columnParams.leftMargin = Ui.px(CONTENT_LEFT);
-        columnParams.rightMargin = Ui.px(8);
-        body.addView(column, columnParams);
+        LinearLayout heroText = Ui.column(home);
+        FrameLayout.LayoutParams textParams = new FrameLayout.LayoutParams(MATCH, WRAP);
+        textParams.leftMargin = Ui.px(CONTENT_LEFT);
+        textParams.rightMargin = Ui.px(60);
+        textParams.topMargin = Ui.px(49);
+        hero.addView(heroText, textParams);
 
-        LinearLayout tag = Ui.row(home);
-        TextView tagMark = Ui.label(home, "P", 9.5f, Ui.BRAND, true);
-        tag.addView(tagMark, Ui.lp(WRAP, Ui.px(8)));
-        tagLabel = Ui.caps(home, "FILME", 6.5f, Color.WHITE, true, 0.32f);
-        LinearLayout.LayoutParams tagLabelParams = Ui.lp(WRAP, WRAP);
-        tagLabelParams.leftMargin = Ui.px(3);
-        tag.addView(tagLabel, tagLabelParams);
-        LinearLayout.LayoutParams tagParams = Ui.lp(WRAP, Ui.px(8));
-        tagParams.bottomMargin = Ui.px(4.5f);
-        column.addView(tag, tagParams);
+        pills = Ui.row(home);
+        LinearLayout.LayoutParams pillsParams = Ui.lp(WRAP, Ui.px(9));
+        pillsParams.bottomMargin = Ui.px(6);
+        heroText.addView(pills, pillsParams);
 
-        // title logo: white words + last word in the red box, "PART 4" line centred below
-        LinearLayout titleBox = Ui.column(home);
-        LinearLayout titleRow = Ui.row(home);
-        titleRow.setGravity(Gravity.CENTER_VERTICAL);
-        titleHead = Ui.display(home, "", TITLE_MAX_SIZE, Color.WHITE);
-        titleRow.addView(titleHead, Ui.lp(WRAP, WRAP));
-        titleTail = Ui.display(home, "", TITLE_MAX_SIZE, Color.BLACK);
-        titleTail.setBackgroundColor(Ui.BRAND);
-        titleTail.setPadding(Ui.px(3), Ui.px(1.5f), Ui.px(3), Ui.px(1.5f));
-        LinearLayout.LayoutParams tailParams = Ui.lp(WRAP, WRAP);
-        tailParams.leftMargin = Ui.px(4);
-        titleRow.addView(titleTail, tailParams);
-        titleBox.addView(titleRow, Ui.lp(WRAP, Ui.px(30)));
-        subTitle = Ui.caps(home, "", 5.8f, Color.WHITE, true, 0.38f);
-        subTitle.setGravity(Gravity.CENTER_HORIZONTAL);
-        subTitle.setSingleLine(true);
-        LinearLayout.LayoutParams subParams = Ui.lp(MATCH, WRAP);
-        subParams.topMargin = Ui.px(4);
-        titleBox.addView(subTitle, subParams);
-        LinearLayout.LayoutParams titleBoxParams = Ui.lp(WRAP, WRAP);
-        titleBoxParams.bottomMargin = Ui.px(9);
-        column.addView(titleBox, titleBoxParams);
+        titleView = Ui.label(home, "", TITLE_MAX_SIZE, Ui.TEXT, false);
+        titleView.setSingleLine(true);
+        LinearLayout.LayoutParams titleParams = Ui.lp(WRAP, Ui.px(29));
+        titleParams.bottomMargin = Ui.px(5);
+        heroText.addView(titleView, titleParams);
 
-        ratingRow = Ui.row(home);
-        TextView imdb = Ui.label(home, "IMDb", 4.6f, Color.BLACK, true);
-        imdb.setBackground(Ui.shape(0xFFF5C518, 1, 0, 0));
-        imdb.setPadding(Ui.px(2.5f), Ui.px(1), Ui.px(2.5f), Ui.px(1));
-        ratingRow.addView(imdb, Ui.lp(WRAP, Ui.px(7)));
-        ratingText = Ui.label(home, "", 8, Color.WHITE, false);
-        LinearLayout.LayoutParams ratingTextParams = Ui.lp(WRAP, WRAP);
-        ratingTextParams.leftMargin = Ui.px(5);
-        ratingRow.addView(ratingText, ratingTextParams);
-        LinearLayout.LayoutParams ratingParams = Ui.lp(WRAP, Ui.px(8));
-        ratingParams.bottomMargin = Ui.px(8);
-        column.addView(ratingRow, ratingParams);
-
-        streamsRow = Ui.row(home);
-        streamsCount = Ui.label(home, "", 7.6f, Ui.BRAND, true);
-        streamsRow.addView(streamsCount, Ui.lp(WRAP, Ui.px(8)));
-        streamsLabel = Ui.label(home, "", 7.6f, Color.WHITE, false);
-        streamsRow.addView(streamsLabel, Ui.lp(WRAP, Ui.px(8)));
-        LinearLayout.LayoutParams streamsParams = Ui.lp(WRAP, Ui.px(8));
-        streamsParams.bottomMargin = Ui.px(9.5f);
-        column.addView(streamsRow, streamsParams);
+        metaRow = Ui.row(home);
+        starIcon = new ImageView(home);
+        starIcon.setImageDrawable(new IconDrawable(IconDrawable.STAR, Ui.TEXT, 0));
+        starIcon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        metaRow.addView(starIcon, Ui.lp(Ui.px(6.5f), Ui.px(6.5f)));
+        metaText = Ui.label(home, "", 7.4f, Ui.TEXT_DIM, false);
+        LinearLayout.LayoutParams metaTextParams = Ui.lp(WRAP, WRAP);
+        metaTextParams.leftMargin = Ui.px(4);
+        metaRow.addView(metaText, metaTextParams);
+        LinearLayout.LayoutParams metaParams = Ui.lp(WRAP, Ui.px(9));
+        metaParams.bottomMargin = Ui.px(10);
+        heroText.addView(metaRow, metaParams);
 
         LinearLayout buttons = Ui.row(home);
-        playButton = pill("Play", Ui.BRAND, Color.WHITE, 50, 17);
-        playButton.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                open(current);
-            }
-        });
-        LinearLayout.LayoutParams playParams = Ui.lp(Ui.px(50), Ui.px(17));
-        playParams.rightMargin = Ui.px(9);
-        buttons.addView(playButton, playParams);
-        favButton = pill("Favoritos", Color.WHITE, Color.BLACK, 52, 17);
-        favButton.setOnClickListener(new View.OnClickListener() {
-            public void onClick(View v) {
-                if (current != null) {
-                    toggleFavorite(current);
+        View.OnFocusChangeListener heroFocus = new View.OnFocusChangeListener() {
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    focusKey = "hero";
+                    focusRow = -1;
                 }
             }
-        });
-        buttons.addView(favButton, Ui.lp(Ui.px(52), Ui.px(17)));
-        LinearLayout.LayoutParams buttonsParams = Ui.lp(WRAP, Ui.px(17));
-        buttonsParams.bottomMargin = Ui.px(10);
-        column.addView(buttons, buttonsParams);
+        };
+        playButton = Ui.pill(home, "Assistir", IconDrawable.PLAY, true, 9,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        playCurrent();
+                    }
+                }, heroFocus);
+        LinearLayout.LayoutParams playParams = Ui.pillParams(WRAP, 18);
+        playParams.rightMargin = Ui.px(6);
+        buttons.addView(playButton, playParams);
+        infoButton = Ui.pill(home, "Mais informações", IconDrawable.INFO, false, 9,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        openDetails(current);
+                    }
+                }, heroFocus);
+        buttons.addView(infoButton, Ui.pillParams(WRAP, 18));
+        heroText.addView(buttons, Ui.lp(WRAP, Ui.px(18)));
 
-        // rows
+        dots = Ui.row(home);
+        dots.setGravity(Gravity.CENTER);
+        FrameLayout.LayoutParams dotsParams = new FrameLayout.LayoutParams(WRAP, Ui.px(5));
+        dotsParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
+        dotsParams.topMargin = Ui.px(148);
+        hero.addView(dots, dotsParams);
+
+        // ---- sections
         rowsBox = Ui.column(home);
         column.addView(rowsBox, Ui.lp(MATCH, WRAP));
-        String[] headings = {"Novidades da semana", "Em alta"};
-        float[] tops = {175f, 277f};
-        for (int i = 0; i < 2; i++) {
-            TextView heading = Ui.label(home, headings[i], 10.5f, Color.WHITE, true);
-            LinearLayout.LayoutParams headingParams = Ui.lp(WRAP, Ui.px(9));
-            headingParams.bottomMargin = Ui.px(i == 0 ? 5 : 3.5f);
-            rowsBox.addView(heading, headingParams);
 
-            final int index = i;
-            scrolls[i] = new HorizontalScrollView(home);
-            scrolls[i].setHorizontalScrollBarEnabled(false);
-            scrolls[i].setOverScrollMode(View.OVER_SCROLL_NEVER);
-            scrolls[i].setFocusable(false);
-            scrolls[i].setOnScrollChangeListener(new View.OnScrollChangeListener() {
-                public void onScrollChange(View v, int x, int y, int oldX, int oldY) {
-                    updateArrow(index);
-                }
-            });
-            rowViews[i] = Ui.row(home);
-            rowViews[i].setGravity(Gravity.TOP);
-            scrolls[i].addView(rowViews[i], new FrameLayout.LayoutParams(WRAP, MATCH));
-            rowsBox.addView(scrolls[i], Ui.lp(MATCH, Ui.px(TILE_H)));
+        // ---- top bar over the hero
+        View topFade = new View(home);
+        topFade.setBackground(Backdrop.fadeTop(190));
+        FrameLayout.LayoutParams fadeParams = new FrameLayout.LayoutParams(MATCH, Ui.px(46));
+        fadeParams.gravity = Gravity.TOP;
+        body.addView(topFade, fadeParams);
 
-            ImageView arrow = new ImageView(home);
-            arrow.setImageDrawable(new IconDrawable(IconDrawable.CHEVRON_RIGHT, 0xFF111111,
-                    Ui.px(1.8f)));
-            arrow.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-            arrow.setBackground(Ui.circle(0xF2FFFFFF));
-            arrow.setClickable(true);
-            arrow.setFocusable(false);
-            arrow.setVisibility(View.GONE);
-            arrow.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    scrolls[index].smoothScrollBy(Ui.px(380), 0);
-                }
-            });
-            FrameLayout.LayoutParams arrowParams = new FrameLayout.LayoutParams(Ui.px(18), Ui.px(18));
-            arrowParams.gravity = Gravity.END;
-            arrowParams.rightMargin = Ui.px(4);
-            arrowParams.topMargin = Ui.px(tops[i] + (TILE_H - 18f) / 2f);
-            body.addView(arrow, arrowParams);
-            arrows[i] = arrow;
-        }
+        topBar = new TopBar(home, this);
+        topBar.setActive(TopBar.SECTION_HOME);
+        FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(MATCH, Ui.px(TopBar.HEIGHT));
+        barParams.gravity = Gravity.TOP;
+        body.addView(topBar, barParams);
 
-        // rail
-        FrameLayout rail = new FrameLayout(home);
-        body.addView(rail, new FrameLayout.LayoutParams(Ui.px(44), MATCH));
-        for (int i = 0; i < RAIL_ICONS.length; i++) {
-            final int index = i;
-            FrameLayout item = new FrameLayout(home);
-            item.setBackground(Ui.iconBackground());
-            item.setFocusable(true);
-            item.setFocusableInTouchMode(false);
-            item.setClickable(true);
-            Ui.hover(item);
-            item.setId(View.generateViewId());
-            railIds[i] = item.getId();
-            ImageView glyph = new ImageView(home);
-            glyph.setImageDrawable(new IconDrawable(RAIL_ICONS[i], Color.WHITE, Ui.px(1.5f)));
-            glyph.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            FrameLayout.LayoutParams glyphParams = new FrameLayout.LayoutParams(Ui.px(11), Ui.px(11));
-            glyphParams.gravity = Gravity.CENTER;
-            item.addView(glyph, glyphParams);
-            if (i == RAIL_HOME) {
-                View underline = new View(home);
-                underline.setBackgroundColor(Ui.BRAND);
-                FrameLayout.LayoutParams underlineParams = new FrameLayout.LayoutParams(
-                        Ui.px(12), Ui.px(1.2f));
-                underlineParams.gravity = Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL;
-                item.addView(underline, underlineParams);
-            }
-            item.setOnClickListener(new View.OnClickListener() {
-                public void onClick(View v) {
-                    onRail(index);
-                }
-            });
-            FrameLayout.LayoutParams itemParams = new FrameLayout.LayoutParams(Ui.px(22), Ui.px(22));
-            itemParams.leftMargin = Ui.px(11);
-            itemParams.topMargin = Ui.px(RAIL_Y[i] - 11f);
-            rail.addView(item, itemParams);
-        }
-        playButton.setId(View.generateViewId());
-        playButton.setNextFocusLeftId(railIds[RAIL_HOME]);
-        railHomeView().setNextFocusRightId(playButton.getId());
-        for (int i = 0; i < RAIL_ICONS.length; i++) {
-            View item = body.findViewById(railIds[i]);
-            if (i > 0) {
-                item.setNextFocusUpId(railIds[i - 1]);
-            }
-            if (i < RAIL_ICONS.length - 1) {
-                item.setNextFocusDownId(railIds[i + 1]);
-            }
-        }
-
-        // loading / error
-        progress = new ProgressBar(home);
-        FrameLayout.LayoutParams progressParams = new FrameLayout.LayoutParams(Ui.px(34), Ui.px(34));
-        progressParams.gravity = Gravity.CENTER_HORIZONTAL;
-        progressParams.topMargin = Ui.px(70);
+        // ---- loading / error
+        progress = Ui.spinner(home);
+        FrameLayout.LayoutParams progressParams = new FrameLayout.LayoutParams(Ui.px(30), Ui.px(30));
+        progressParams.gravity = Gravity.CENTER;
         body.addView(progress, progressParams);
 
         errorBox = Ui.column(home);
         errorBox.setGravity(Gravity.CENTER);
         errorBox.setVisibility(View.GONE);
-        errorText = Ui.label(home, "", 11, Ui.TEXT_DIM, false);
+        errorText = Ui.label(home, "", 10, Ui.TEXT_DIM, false);
         errorText.setGravity(Gravity.CENTER);
         Ui.ellipsize(errorText, 3);
         errorBox.addView(errorText, Ui.lp(MATCH, WRAP));
-        TextView retry = Ui.button(home, "TENTAR NOVAMENTE", Ui.ACCENT, new View.OnClickListener() {
+        FrameLayout retry = Ui.button(home, "TENTAR NOVAMENTE", true, new View.OnClickListener() {
             public void onClick(View v) {
                 load();
             }
         });
-        LinearLayout.LayoutParams retryParams = Ui.lp(WRAP, WRAP);
+        LinearLayout.LayoutParams retryParams = Ui.lp(WRAP, Ui.px(26));
         retryParams.topMargin = Ui.px(10);
+        retryParams.gravity = Gravity.CENTER_HORIZONTAL;
         errorBox.addView(retry, retryParams);
-        FrameLayout.LayoutParams errorParams = new FrameLayout.LayoutParams(Ui.px(300), WRAP);
-        errorParams.gravity = Gravity.CENTER_HORIZONTAL;
-        errorParams.topMargin = Ui.px(60);
+        FrameLayout.LayoutParams errorParams = new FrameLayout.LayoutParams(Ui.px(320), WRAP);
+        errorParams.gravity = Gravity.CENTER;
         body.addView(errorBox, errorParams);
-    }
-
-    private View railHomeView() {
-        return body.findViewById(railIds[RAIL_HOME]);
-    }
-
-    private TextView pill(String text, int color, int textColor, float width, float height) {
-        TextView b = Ui.label(home, text, 8.5f, textColor, true);
-        b.setGravity(Gravity.CENTER);
-        StateListDrawable bg = new StateListDrawable();
-        int stroke = color == Color.WHITE ? Ui.BRAND : Color.WHITE;
-        bg.addState(new int[]{android.R.attr.state_focused}, Ui.shape(color, height / 2f, stroke, 1.6f));
-        bg.addState(new int[]{android.R.attr.state_pressed}, Ui.shape(Ui.darken(color), height / 2f, 0, 0));
-        bg.addState(new int[0], Ui.shape(color, height / 2f, 0, 0));
-        b.setBackground(bg);
-        b.setFocusable(true);
-        b.setFocusableInTouchMode(false);
-        b.setClickable(true);
-        Ui.hover(b);
-        return b;
     }
 
     protected FrameLayout body() {
@@ -395,13 +323,12 @@ public class HomePage extends Page {
         bindProfile();
         if (!loaded && !loading) {
             load();
-        } else if (loaded) {
-            refresh();
         }
         handler.removeCallbacks(rotate);
         handler.postDelayed(rotate, ROTATE_MS);
         if (loaded) {
-            focusDefault();
+            refresh();
+            restoreFocus();
         }
     }
 
@@ -411,53 +338,155 @@ public class HomePage extends Page {
     }
 
     public void onProfileChanged() {
+        generation++;
         loaded = false;
         loading = false;
         movies.clear();
         series.clear();
+        live.clear();
         vodCategories.clear();
         seriesCategories.clear();
+        liveCategories.clear();
         featured.clear();
-        rowItems[0].clear();
-        rowItems[1].clear();
-        favorites = null;
+        trending = new ArrayList<PosterItem>();
+        recent = new ArrayList<PosterItem>();
+        topMovies = new ArrayList<PosterItem>();
+        topSeries = new ArrayList<PosterItem>();
+        topChannels = new ArrayList<PosterItem>();
+        watchKeys = new ArrayList<String>();
+        current = null;
+        watchList = null;
         bindProfile();
     }
 
     private void bindProfile() {
         Profile p = Repository.get(home).profile();
         String id = p == null ? "" : p.id;
-        // always re-read: the player or another page may have changed the favourites
-        favorites = new Favorites(home, id);
+        // always re-read: the player or another page may have changed the Watch List
+        watchList = new WatchList(home, id);
         if (!id.equals(profileId)) {
             profileId = id;
-            if (loaded) {
-                loaded = false;
-            }
+            loaded = false;
         }
     }
 
     private void focusDefault() {
+        focusKey = "hero";
+        focusRow = -1;
         playButton.post(new Runnable() {
             public void run() {
-                if (playButton.getVisibility() == View.VISIBLE) {
+                if (playButton.getVisibility() == View.VISIBLE && !playButton.isFocused()) {
                     playButton.requestFocus();
                 }
             }
         });
     }
 
+    /** Puts the focus back where it was before the sections were rebuilt. */
+    private void restoreFocus() {
+        final String key = focusKey;
+        final int row = focusRow;
+        if (key == null || "hero".equals(key)) {
+            focusDefault();
+            return;
+        }
+        body.post(new Runnable() {
+            public void run() {
+                for (Map.Entry<View, Tile> entry : tiles.entrySet()) {
+                    if (keyOf(entry.getValue().item).equals(key)) {
+                        entry.getKey().requestFocus();
+                        return;
+                    }
+                }
+                for (Map.Entry<View, Tile> entry : tiles.entrySet()) {
+                    if (entry.getValue().row == row) {
+                        entry.getKey().requestFocus();
+                        return;
+                    }
+                }
+                focusDefault();
+            }
+        });
+    }
+
+    // ------------------------------------------------------------------ top bar
+
+    public void onSection(int section) {
+        home.navigate(section);
+    }
+
+    public void onSearch() {
+        home.openSearch();
+    }
+
+    public void onNotifications() {
+        home.showNotifications();
+    }
+
+    public void onProfile() {
+        home.openSettings();
+    }
+
+    // ------------------------------------------------------------------ data
+
     private void load() {
         loading = true;
         error = null;
+        failures = 0;
         progress.setVisibility(View.VISIBLE);
         errorBox.setVisibility(View.GONE);
-        column.setVisibility(View.INVISIBLE);
+        scroll.setVisibility(View.INVISIBLE);
         final Repository repo = Repository.get(home);
-        pending = 4;
+        final int gen = ++generation;
+        pending = 6;
 
+        repo.liveCategories(new Call<List<Category>>() {
+            public void onResult(List<Category> result) {
+                if (gen != generation) {
+                    return;
+                }
+                liveCategories.clear();
+                liveCategories.addAll(result);
+                pending--;
+                done();
+            }
+
+            public void onError(String message) {
+                if (gen != generation) {
+                    return;
+                }
+                failures++;
+                error = message;
+                pending--;
+                done();
+            }
+        });
+        repo.liveStreams(new Call<List<Stream>>() {
+            public void onResult(List<Stream> result) {
+                if (gen != generation) {
+                    return;
+                }
+                live.clear();
+                live.addAll(result);
+                pending--;
+                done();
+            }
+
+            public void onError(String message) {
+                if (gen != generation) {
+                    return;
+                }
+                failures++;
+                error = message;
+                pending--;
+                done();
+            }
+        });
         repo.vodCategories(new Call<List<Category>>() {
             public void onResult(List<Category> result) {
+                if (gen != generation) {
+                    return;
+                }
                 vodCategories.clear();
                 vodCategories.addAll(result);
                 pending--;
@@ -465,6 +494,10 @@ public class HomePage extends Page {
             }
 
             public void onError(String message) {
+                if (gen != generation) {
+                    return;
+                }
+                failures++;
                 error = message;
                 pending--;
                 done();
@@ -472,6 +505,9 @@ public class HomePage extends Page {
         });
         repo.vodStreams(new Call<List<Stream>>() {
             public void onResult(List<Stream> result) {
+                if (gen != generation) {
+                    return;
+                }
                 movies.clear();
                 movies.addAll(result);
                 pending--;
@@ -479,6 +515,10 @@ public class HomePage extends Page {
             }
 
             public void onError(String message) {
+                if (gen != generation) {
+                    return;
+                }
+                failures++;
                 error = message;
                 pending--;
                 done();
@@ -486,6 +526,9 @@ public class HomePage extends Page {
         });
         repo.seriesCategories(new Call<List<Category>>() {
             public void onResult(List<Category> result) {
+                if (gen != generation) {
+                    return;
+                }
                 seriesCategories.clear();
                 seriesCategories.addAll(result);
                 pending--;
@@ -493,6 +536,10 @@ public class HomePage extends Page {
             }
 
             public void onError(String message) {
+                if (gen != generation) {
+                    return;
+                }
+                failures++;
                 error = message;
                 pending--;
                 done();
@@ -500,6 +547,9 @@ public class HomePage extends Page {
         });
         repo.series(new Call<List<Series>>() {
             public void onResult(List<Series> result) {
+                if (gen != generation) {
+                    return;
+                }
                 series.clear();
                 series.addAll(result);
                 pending--;
@@ -507,6 +557,10 @@ public class HomePage extends Page {
             }
 
             public void onError(String message) {
+                if (gen != generation) {
+                    return;
+                }
+                failures++;
                 error = message;
                 pending--;
                 done();
@@ -519,104 +573,121 @@ public class HomePage extends Page {
             return;
         }
         loading = false;
-        if (error != null) {
+        if (failures >= 6) {
+            // nothing could be loaded: offer to try again
             progress.setVisibility(View.GONE);
             errorText.setText(error);
             errorBox.setVisibility(View.VISIBLE);
             return;
         }
+        index();
+        if (failures > 0) {
+            toast(error);
+        }
+        final int gen = generation;
+        final List<String> keys = new WatchList(home, profileId).keys();
+        // snapshots: the lists may be replaced while the ranking is computed off the main thread
+        final List<Stream> movies = new ArrayList<Stream>(this.movies);
+        final List<Series> series = new ArrayList<Series>(this.series);
+        final List<Stream> live = new ArrayList<Stream>(this.live);
+        final Set<String> hidden = new HashSet<String>(this.hidden);
         new Thread(new Runnable() {
             public void run() {
-                final List<PosterItem> all = collect();
-                final List<PosterItem> recent = top(all, byAdded, ROW_LIMIT);
-                final List<PosterItem> week = new ArrayList<PosterItem>();
-                long weekAgo = System.currentTimeMillis() / 1000L - 7L * 24L * 3600L;
-                for (PosterItem item : recent) {
-                    if (addedOf(item) >= weekAgo) {
-                        week.add(item);
+                final List<PosterItem> movieItems = new ArrayList<PosterItem>(movies.size());
+                for (Stream s : movies) {
+                    if (!hidden.contains("m:" + s.categoryId)) {
+                        movieItems.add(Items.movie(s, null));
                     }
                 }
-                final List<PosterItem> first = week.size() >= 12 ? week : recent;
-                final List<PosterItem> second = top(all, byRating, ROW_LIMIT);
+                final List<PosterItem> seriesItems = new ArrayList<PosterItem>(series.size());
+                for (Series s : series) {
+                    if (!hidden.contains("s:" + s.categoryId)) {
+                        seriesItems.add(Items.series(s, null));
+                    }
+                }
+                final List<PosterItem> all = new ArrayList<PosterItem>(movieItems.size()
+                        + seriesItems.size());
+                all.addAll(movieItems);
+                all.addAll(seriesItems);
+
+                final List<PosterItem> a = top(all, byRating, ROW_LIMIT);
+                final List<PosterItem> b = top(all, byAdded, ROW_LIMIT);
+                final List<PosterItem> c = top(movieItems, byRating, ROW_LIMIT);
+                final List<PosterItem> d = top(seriesItems, byRating, ROW_LIMIT);
+                final List<PosterItem> e = new ArrayList<PosterItem>();
+                for (Stream s : live) {
+                    if (e.size() >= ROW_LIMIT) {
+                        break;
+                    }
+                    if (!hidden.contains("l:" + s.categoryId)) {
+                        e.add(Items.channel(s, null));
+                    }
+                }
                 final List<PosterItem> picks = new ArrayList<PosterItem>();
-                for (PosterItem item : first) {
+                List<PosterItem> pool = b.isEmpty() ? a : b;
+                for (PosterItem item : pool) {
                     if (item.image.length() > 0 && picks.size() < FEATURED) {
                         picks.add(item);
                     }
                 }
                 handler.post(new Runnable() {
                     public void run() {
-                        apply(first, second, picks);
+                        if (gen == generation) {
+                            apply(a, b, c, d, e, picks, keys);
+                        }
                     }
                 });
             }
         }, "primeon-home").start();
     }
 
-    private List<PosterItem> collect() {
+    private void index() {
         categoryNames.clear();
-        categoryCounts.clear();
+        hidden.clear();
+        liveById.clear();
+        movieById.clear();
+        seriesById.clear();
+        historyByKey.clear();
+        boolean hideAdult = Settings.hideAdult(home);
+        for (Category c : liveCategories) {
+            categoryNames.put("l:" + c.id, c.name);
+            if (hideAdult && c.locked) {
+                hidden.add("l:" + c.id);
+            }
+        }
         for (Category c : vodCategories) {
             categoryNames.put("m:" + c.id, c.name);
-            categoryCounts.put("m:" + c.id, 0);
+            if (hideAdult && c.locked) {
+                hidden.add("m:" + c.id);
+            }
         }
         for (Category c : seriesCategories) {
             categoryNames.put("s:" + c.id, c.name);
-            categoryCounts.put("s:" + c.id, 0);
-        }
-        boolean hideAdult = Settings.hideAdult(home);
-        List<String> hidden = new ArrayList<String>();
-        if (hideAdult) {
-            for (Category c : vodCategories) {
-                if (c.locked) {
-                    hidden.add("m:" + c.id);
-                }
-            }
-            for (Category c : seriesCategories) {
-                if (c.locked) {
-                    hidden.add("s:" + c.id);
-                }
+            if (hideAdult && c.locked) {
+                hidden.add("s:" + c.id);
             }
         }
-        List<PosterItem> all = new ArrayList<PosterItem>(movies.size() + series.size());
+        for (Stream s : live) {
+            liveById.put(s.id, s);
+        }
         for (Stream s : movies) {
-            if (hidden.contains("m:" + s.categoryId)) {
-                continue;
-            }
-            all.add(movieItem(s));
-            count("m:" + s.categoryId);
+            movieById.put(s.id, s);
         }
         for (Series s : series) {
-            if (hidden.contains("s:" + s.categoryId)) {
+            seriesById.put(s.id, s);
+        }
+        Items.fold(live, series);
+        Items.fold(movies, null);
+        for (History.Entry e : History.load(home, profileId)) {
+            if ("l".equals(e.type)) {
                 continue;
             }
-            all.add(seriesItem(s));
-            count("s:" + s.categoryId);
+            historyByKey.put(e.type + ":" + e.id, e);
+            if ("e".equals(e.type) && e.parentId != 0
+                    && !historyByKey.containsKey("s:" + e.parentId)) {
+                historyByKey.put("s:" + e.parentId, e);
+            }
         }
-        return all;
-    }
-
-    private void count(String key) {
-        Integer n = categoryCounts.get(key);
-        if (n != null) {
-            categoryCounts.put(key, n + 1);
-        }
-    }
-
-    private PosterItem movieItem(Stream s) {
-        PosterItem item = new PosterItem(PosterItem.KIND_MOVIE, s.name, s.icon, s.rating, s);
-        item.year = s.year;
-        item.categoryId = "m:" + s.categoryId;
-        item.favorite = favorites.has(Favorites.key("m", s.id));
-        return item;
-    }
-
-    private PosterItem seriesItem(Series s) {
-        PosterItem item = new PosterItem(PosterItem.KIND_SERIES, s.name, s.cover, s.rating, s);
-        item.year = s.year;
-        item.categoryId = "s:" + s.categoryId;
-        item.favorite = favorites.has(Favorites.key("s", s.id));
-        return item;
     }
 
     private static long addedOf(PosterItem item) {
@@ -637,6 +708,16 @@ public class HomePage extends Page {
         }
     }
 
+    private static String foldedOf(PosterItem item) {
+        if (item.ref instanceof Stream) {
+            return ((Stream) item.ref).folded;
+        }
+        if (item.ref instanceof Series) {
+            return ((Series) item.ref).folded;
+        }
+        return item.title;
+    }
+
     private static final Comparator<PosterItem> byAdded = new Comparator<PosterItem>() {
         public int compare(PosterItem a, PosterItem b) {
             long x = addedOf(a);
@@ -652,7 +733,7 @@ public class HomePage extends Page {
             if (x != y) {
                 return x < y ? 1 : -1;
             }
-            return Texts.fold(a.title).compareTo(Texts.fold(b.title));
+            return foldedOf(a).compareTo(foldedOf(b));
         }
     };
 
@@ -674,241 +755,491 @@ public class HomePage extends Page {
         return out;
     }
 
-    private void apply(List<PosterItem> first, List<PosterItem> second, List<PosterItem> picks) {
+    private void apply(List<PosterItem> a, List<PosterItem> b, List<PosterItem> c,
+                       List<PosterItem> d, List<PosterItem> e, List<PosterItem> picks,
+                       List<String> keys) {
         loaded = true;
         progress.setVisibility(View.GONE);
         errorBox.setVisibility(View.GONE);
-        column.setVisibility(View.VISIBLE);
-        rowItems[0].clear();
-        rowItems[0].addAll(first);
-        rowItems[1].clear();
-        rowItems[1].addAll(second);
+        scroll.setVisibility(View.VISIBLE);
+        trending = a;
+        recent = b;
+        topMovies = c;
+        topSeries = d;
+        topChannels = e;
+        watchKeys = keys;
         featured.clear();
         featured.addAll(picks);
         heroIndex = 0;
+        current = null;
         refresh();
         focusDefault();
     }
 
-    /** Re-binds the rows and the hero (favourites may have changed in the player). */
+    // ------------------------------------------------------------------ rows
+
+    /** Re-binds the sections (the Watch List and the history may have changed). */
     private void refresh() {
-        tileItems.clear();
-        fillRow(0);
-        fillRow(1);
+        watchKeys = watchList.keys();
+        sync(trending);
+        sync(recent);
+        sync(topMovies);
+        sync(topSeries);
+        sync(topChannels);
+        List<PosterItem> watchItems = watchItems();
+        sync(watchItems);
+        List<PosterItem> historyItems = historyItems();
+
+        rows.clear();
+        rowsBox.removeAllViews();
+        tiles.clear();
+        addRow("Em alta", TopBar.SECTION_NEW, STYLE_POSTER, trending);
+        addRow("Histórico", TopBar.SECTION_NEW, STYLE_HISTORY, historyItems);
+        addRow("Adicionados recentemente", TopBar.SECTION_NEW, STYLE_POSTER, recent);
+        if (!watchItems.isEmpty()) {
+            addRow("Sua Watch List", TopBar.SECTION_WATCHLIST, STYLE_POSTER, watchItems);
+        }
+        addRow("Filmes em destaque", TopBar.SECTION_MOVIES, STYLE_POSTER, topMovies);
+        addRow("Séries em destaque", TopBar.SECTION_SERIES, STYLE_POSTER, topSeries);
+        addRow("Canais ao vivo", TopBar.SECTION_TV, STYLE_CHANNEL, topChannels);
+        for (Row row : rows) {
+            buildRow(row);
+            rowsBox.addView(row.box, Ui.lp(MATCH, WRAP));
+        }
+
         if (!featured.isEmpty()) {
-            if (current == null || !featured.contains(current)) {
+            if (current == null) {
                 current = featured.get(Math.min(heroIndex, featured.size() - 1));
             }
             bindHero(current);
-        } else if (!rowItems[0].isEmpty()) {
-            current = rowItems[0].get(0);
+        } else if (!trending.isEmpty()) {
+            current = trending.get(0);
+            bindHero(current);
+        } else if (!topChannels.isEmpty()) {
+            current = topChannels.get(0);
             bindHero(current);
         }
     }
 
-    private void fillRow(int index) {
-        LinearLayout row = rowViews[index];
-        row.removeAllViews();
-        List<PosterItem> items = rowItems[index];
-        for (int i = 0; i < items.size(); i++) {
-            final PosterItem item = items.get(i);
-            Cards.Card card = Cards.tile(home, Ui.px(TILE_W), Ui.px(TILE_H));
-            Cards.bind(card, item, Ui.px(TILE_W));
-            card.root.setTag(card);
-            tileItems.put(card.root, item);
-            Cards.clickable(card, new View.OnClickListener() {
-                public void onClick(View v) {
-                    open(item);
-                }
-            }, new View.OnLongClickListener() {
-                public boolean onLongClick(View v) {
-                    toggleFavorite(item);
-                    return true;
-                }
-            });
-            if (i == 0) {
-                card.root.setNextFocusLeftId(railIds[RAIL_HOME]);
+    /** Updates the Watch List marks and the progress bars of already built items. */
+    private void sync(List<PosterItem> items) {
+        for (PosterItem item : items) {
+            String type = Items.typeOf(item);
+            int id = Items.idOf(item);
+            if (type != null && id != 0) {
+                item.favorite = watchList.has(type, id);
             }
-            LinearLayout.LayoutParams lp = (LinearLayout.LayoutParams) card.root.getLayoutParams();
-            lp.rightMargin = Ui.px(5.3f);
-            card.root.setLayoutParams(lp);
-            row.addView(card.root);
+            if (item.kind == PosterItem.KIND_MOVIE) {
+                item.progress = Items.progressOf(historyByKey.get("m:" + id));
+            } else if (item.kind == PosterItem.KIND_SERIES) {
+                item.progress = Items.progressOf(historyByKey.get("s:" + id));
+            }
         }
-        scrolls[index].scrollTo(0, 0);
-        updateArrow(index);
     }
 
-    private void updateArrow(int index) {
-        arrows[index].setVisibility(scrolls[index].canScrollHorizontally(1)
-                ? View.VISIBLE : View.GONE);
+    private List<PosterItem> watchItems() {
+        List<PosterItem> out = new ArrayList<PosterItem>();
+        for (String key : watchKeys) {
+            if (out.size() >= ROW_LIMIT) {
+                break;
+            }
+            int colon = key.indexOf(':');
+            if (colon <= 0) {
+                continue;
+            }
+            int id;
+            try {
+                id = Integer.parseInt(key.substring(colon + 1));
+            } catch (NumberFormatException e) {
+                continue;
+            }
+            String type = key.substring(0, colon);
+            if (WatchList.TYPE_MOVIE.equals(type)) {
+                Stream s = movieById.get(id);
+                if (s != null && !hidden.contains("m:" + s.categoryId)) {
+                    out.add(Items.movie(s, watchList));
+                }
+            } else if (WatchList.TYPE_SERIES.equals(type)) {
+                Series s = seriesById.get(id);
+                if (s != null && !hidden.contains("s:" + s.categoryId)) {
+                    out.add(Items.series(s, watchList));
+                }
+            } else if (WatchList.TYPE_LIVE.equals(type)) {
+                Stream s = liveById.get(id);
+                if (s != null && !hidden.contains("l:" + s.categoryId)) {
+                    out.add(Items.channel(s, watchList));
+                }
+            }
+        }
+        return out;
+    }
+
+    private List<PosterItem> historyItems() {
+        List<PosterItem> out = new ArrayList<PosterItem>();
+        for (History.Entry e : History.load(home, profileId)) {
+            if (out.size() >= ROW_LIMIT) {
+                break;
+            }
+            PosterItem item;
+            if ("m".equals(e.type)) {
+                Stream s = movieById.get(e.id);
+                if (s == null || hidden.contains("m:" + s.categoryId)) {
+                    continue;
+                }
+                item = Items.movie(s, watchList);
+                item.progress = e.progress();
+            } else if ("e".equals(e.type)) {
+                Series s = seriesById.get(e.parentId);
+                if (s == null || hidden.contains("s:" + s.categoryId)) {
+                    continue;
+                }
+                Episode episode = new Episode();
+                episode.id = e.id;
+                episode.title = e.title;
+                episode.cover = e.image;
+                item = Items.episode(episode, s);
+                item.progress = e.progress();
+                item.ref = e;
+            } else if ("l".equals(e.type)) {
+                Stream s = liveById.get(e.id);
+                if (s == null || hidden.contains("l:" + s.categoryId)) {
+                    continue;
+                }
+                item = Items.channel(s, watchList);
+            } else {
+                continue;
+            }
+            out.add(item);
+        }
+        return out;
+    }
+
+    private void addRow(String title, int section, int style, List<PosterItem> items) {
+        Row row = new Row(title, section, style);
+        row.items.addAll(items);
+        rows.add(row);
+    }
+
+    private void buildRow(final Row row) {
+        row.box = Ui.column(home);
+
+        LinearLayout header = Ui.row(home);
+        TextView title = Ui.label(home, row.title, 10.5f, Ui.TEXT, false);
+        header.addView(title, Ui.lp(WRAP, WRAP));
+        header.addView(new View(home), Ui.lp(0, 1, 1f));
+
+        LinearLayout more = Ui.row(home);
+        more.setPadding(Ui.px(5), Ui.px(3), Ui.px(5), Ui.px(3));
+        more.setBackground(Ui.navBackground());
+        more.setFocusable(true);
+        more.setFocusableInTouchMode(false);
+        more.setClickable(true);
+        Ui.hover(more);
+        more.addView(Ui.label(home, "Ver tudo", 6.8f, Ui.TEXT_DIM, false), Ui.lp(WRAP, WRAP));
+        ImageView chevron = new ImageView(home);
+        chevron.setImageDrawable(new IconDrawable(IconDrawable.CHEVRON_RIGHT, Ui.TEXT_DIM,
+                Ui.px(1.2f)));
+        chevron.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        LinearLayout.LayoutParams chevronParams = Ui.lp(Ui.px(7), Ui.px(7));
+        chevronParams.leftMargin = Ui.px(2);
+        more.addView(chevron, chevronParams);
+        more.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                home.navigate(row.section);
+            }
+        });
+        LinearLayout.LayoutParams moreParams = Ui.lp(WRAP, WRAP);
+        moreParams.rightMargin = Ui.px(12);
+        header.addView(more, moreParams);
+
+        LinearLayout.LayoutParams headerParams = Ui.lp(MATCH, WRAP);
+        headerParams.topMargin = Ui.px(row == rows.get(0) ? 0 : 12);
+        headerParams.bottomMargin = Ui.px(6);
+        headerParams.leftMargin = Ui.px(CONTENT_LEFT);
+        row.box.addView(header, headerParams);
+
+        if (row.items.isEmpty()) {
+            TextView hint = Ui.label(home, "Nada por aqui ainda.", 8f, Ui.TEXT_FAINT, false);
+            LinearLayout.LayoutParams hintParams = Ui.lp(MATCH, Ui.px(22));
+            hintParams.leftMargin = Ui.px(CONTENT_LEFT);
+            row.box.addView(hint, hintParams);
+            return;
+        }
+
+        HorizontalScrollView stripScroll = new HorizontalScrollView(home);
+        stripScroll.setHorizontalScrollBarEnabled(false);
+        stripScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        stripScroll.setFocusable(false);
+        row.strip = Ui.row(home);
+        row.strip.setGravity(Gravity.TOP);
+        stripScroll.addView(row.strip, new FrameLayout.LayoutParams(WRAP, MATCH));
+        LinearLayout.LayoutParams stripParams = Ui.lp(MATCH,
+                Ui.px(row.style == STYLE_CHANNEL ? CHANNEL_H : TILE_H + 14f));
+        stripParams.leftMargin = Ui.px(CONTENT_LEFT);
+        row.box.addView(stripScroll, stripParams);
+
+        for (PosterItem item : row.items) {
+            addTile(row, item);
+        }
+    }
+
+    private void addTile(final Row row, final PosterItem item) {
+        final boolean first = !rows.isEmpty() && row == rows.get(0);
+        View.OnClickListener click = new View.OnClickListener() {
+            public void onClick(View v) {
+                open(item);
+            }
+        };
+        View.OnLongClickListener longClick = new View.OnLongClickListener() {
+            public boolean onLongClick(View v) {
+                toggleWatchList(item, rows.indexOf(row));
+                return true;
+            }
+        };
+        View.OnFocusChangeListener focus = new View.OnFocusChangeListener() {
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (!hasFocus) {
+                    return;
+                }
+                focusKey = keyOf(item);
+                focusRow = rows.indexOf(row);
+                if (first && !item.equals(current)) {
+                    bindHero(item);
+                }
+            }
+        };
+
+        if (row.style == STYLE_CHANNEL || item.kind == PosterItem.KIND_CHANNEL) {
+            // a channel logo is wide: it gets the landscape card even inside a poster row
+            Cards.Card card = Cards.channelTile(home, Ui.px(TILE_W), Ui.px(CHANNEL_H));
+            Cards.bind(card, item, Ui.px(TILE_W));
+            Cards.clickable(card, click, longClick, focus);
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) card.root.getLayoutParams();
+            params.rightMargin = Ui.px(12);
+            row.strip.addView(card.root);
+            tiles.put(card.root, new Tile(item, card, rows.indexOf(row)));
+            return;
+        }
+
+        Cards.Card card = Cards.tile(home, Ui.px(TILE_W), Ui.px(TILE_H));
+        Cards.bind(card, item, Ui.px(TILE_W));
+        Cards.clickable(card, click, longClick, focus);
+        LinearLayout box = Ui.column(home);
+        box.addView(card.root, Ui.lp(Ui.px(TILE_W), Ui.px(TILE_H)));
+        TextView caption = Ui.label(home, item.title, 6.4f, Ui.TEXT_DIM, false);
+        Ui.ellipsize(caption, 1);
+        LinearLayout.LayoutParams captionParams = Ui.lp(Ui.px(TILE_W), Ui.px(9));
+        captionParams.topMargin = Ui.px(3);
+        box.addView(caption, captionParams);
+        LinearLayout.LayoutParams boxParams = Ui.lp(WRAP, WRAP);
+        boxParams.rightMargin = Ui.px(12);
+        row.strip.addView(box, boxParams);
+        tiles.put(card.root, new Tile(item, card, rows.indexOf(row)));
     }
 
     // ------------------------------------------------------------------ hero
+
+    /** True while the focus is on the hero buttons or on the first section (no rotation). */
+    private boolean focusHoldsHero() {
+        View focus = home.getCurrentFocus();
+        if (focus == null) {
+            return false;
+        }
+        if (isInside(focus, playButton) || isInside(focus, infoButton)) {
+            return true;
+        }
+        return !rows.isEmpty() && rows.get(0).strip != null && isInside(focus, rows.get(0).strip);
+    }
+
+    private static boolean isInside(View view, ViewGroup parent) {
+        View current = view;
+        while (current != null) {
+            if (current == parent) {
+                return true;
+            }
+            current = current.getParent() instanceof View ? (View) current.getParent() : null;
+        }
+        return false;
+    }
 
     private void bindHero(PosterItem item) {
         current = item;
         if (item == null) {
             return;
         }
-        boolean isSeries = item.kind == PosterItem.KIND_SERIES;
-        tagLabel.setText(isSeries ? "SÉRIE" : "FILME");
+        Ui.fitText(titleView, item.title, Ui.px(TITLE_MAX_WIDTH), TITLE_MAX_SIZE, TITLE_MIN_SIZE);
 
-        String name = item.title.toUpperCase(Ui.PT_BR);
-        int cut = name.lastIndexOf(' ');
-        String head = cut > 0 ? name.substring(0, cut) : "";
-        String tail = cut > 0 ? name.substring(cut + 1) : name;
-        titleHead.setText(head);
-        titleTail.setText(tail);
-        float maxPx = Ui.px(TITLE_MAX_WIDTH);
-        float size = TITLE_MAX_SIZE;
-        titleHead.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(size));
-        titleTail.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(size));
-        float total = titleHead.getPaint().measureText(head)
-                + titleTail.getPaint().measureText(tail) + Ui.px(10);
-        if (total > maxPx) {
-            size = Math.max(TITLE_MIN_SIZE, TITLE_MAX_SIZE * maxPx / total);
-            titleHead.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(size));
-            titleTail.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(size));
+        // genre pills: the first one is solid white, the others are translucent
+        pills.removeAllViews();
+        List<String> names = new ArrayList<String>();
+        String category = categoryNames.get(item.categoryId);
+        if (item.kind == PosterItem.KIND_CHANNEL) {
+            names.add("AO VIVO");
         }
+        if (category != null && category.length() > 0) {
+            names.add(category);
+        }
+        if (item.kind == PosterItem.KIND_EPISODE) {
+            names.add("EPISÓDIO");
+        }
+        if (names.isEmpty()) {
+            names.add(Items.tagOf(item));
+        }
+        for (int i = 0; i < names.size() && i < 3; i++) {
+            TextView pill = Ui.label(home, names.get(i), 5.6f, i == 0 ? Ui.TEXT_INVERSE : Ui.TEXT,
+                    true);
+            pill.setGravity(Gravity.CENTER);
+            pill.setPadding(Ui.px(4), 0, Ui.px(4), 0);
+            pill.setBackground(i == 0 ? Ui.shape(Ui.ACCENT, 4.5f, 0, 0)
+                    : Ui.shape(0x73000000, 4.5f, 0xFF6E6E6E, 0.5f));
+            LinearLayout.LayoutParams params = Ui.lp(WRAP, Ui.px(9));
+            params.rightMargin = Ui.px(3);
+            pills.addView(pill, params);
+        }
+        pills.setVisibility(View.VISIBLE);
 
-        String sub = item.year;
-        if (sub == null || sub.length() == 0) {
-            sub = categoryNames.get(item.categoryId);
+        // meta line: rating, year, type
+        StringBuilder meta = new StringBuilder();
+        boolean rated = item.rating != null && item.rating.length() > 0;
+        starIcon.setVisibility(rated ? View.VISIBLE : View.GONE);
+        if (rated) {
+            meta.append(item.rating).append("/10");
         }
-        subTitle.setText(sub == null ? "" : sub);
-        subTitle.setVisibility(sub == null || sub.length() == 0 ? View.GONE : View.VISIBLE);
-
-        if (item.rating != null && item.rating.length() > 0) {
-            ratingText.setText(item.rating + "/10");
-            ratingRow.setVisibility(View.VISIBLE);
-        } else {
-            ratingRow.setVisibility(View.GONE);
+        if (item.year != null && item.year.length() > 0) {
+            if (meta.length() > 0) {
+                meta.append("  ·  ");
+            }
+            meta.append(item.year);
         }
-
-        Integer count = categoryCounts.get(item.categoryId);
-        if (count != null && count > 0) {
-            streamsCount.setText(count + "+");
-            streamsLabel.setText(isSeries ? " Séries" : " Filmes");
-            streamsRow.setVisibility(View.VISIBLE);
-        } else {
-            streamsRow.setVisibility(View.GONE);
+        String kind = item.kind == PosterItem.KIND_SERIES ? "Série"
+                : (item.kind == PosterItem.KIND_CHANNEL ? "Canal"
+                : (item.kind == PosterItem.KIND_EPISODE ? "Episódio" : "Filme"));
+        if (meta.length() > 0) {
+            meta.append("  ·  ");
         }
+        meta.append(kind);
+        metaText.setText(meta.toString());
 
         ImageLoader.loadBackdrop(heroImage, item.image);
-        updateFavoriteLabel();
+        updateDots();
     }
 
-    private void updateFavoriteLabel() {
-        favButton.setText(current != null && current.favorite ? "Favoritado" : "Favoritos");
+    private void updateDots() {
+        dots.removeAllViews();
+        if (featured.size() < 2) {
+            return;
+        }
+        int active = featured.indexOf(current);
+        for (int i = 0; i < featured.size(); i++) {
+            final int index = i;
+            View dot = new View(home);
+            boolean on = i == active;
+            dot.setBackground(on ? Ui.shape(Ui.TEXT, 1.5f, 0, 0)
+                    : Ui.shape(0x66FFFFFF, 1.5f, 0, 0));
+            dot.setClickable(true);
+            dot.setOnClickListener(new View.OnClickListener() {
+                public void onClick(View v) {
+                    heroIndex = index;
+                    bindHero(featured.get(index));
+                }
+            });
+            LinearLayout.LayoutParams params = Ui.lp(Ui.px(on ? 11 : 3), Ui.px(3));
+            params.leftMargin = Ui.px(2);
+            params.rightMargin = Ui.px(2);
+            params.gravity = Gravity.CENTER_VERTICAL;
+            dots.addView(dot, params);
+        }
     }
 
-    private void open(PosterItem item) {
+    // ------------------------------------------------------------------ actions
+
+    private void playCurrent() {
+        if (current == null) {
+            return;
+        }
+        if (current.kind == PosterItem.KIND_SERIES) {
+            home.playSeries((Series) current.ref);
+        } else if (current.kind == PosterItem.KIND_CHANNEL) {
+            home.openLive((Stream) current.ref, "");
+        } else if (current.kind == PosterItem.KIND_EPISODE) {
+            home.playEntry((History.Entry) current.ref);
+        } else {
+            home.playMovie((Stream) current.ref);
+        }
+    }
+
+    private void openDetails(PosterItem item) {
         if (item == null) {
             return;
         }
         if (item.kind == PosterItem.KIND_SERIES) {
             home.openSeries((Series) item.ref);
+        } else if (item.kind == PosterItem.KIND_CHANNEL) {
+            home.openLive((Stream) item.ref, "");
+        } else if (item.kind == PosterItem.KIND_MOVIE) {
+            home.openMovie((Stream) item.ref);
         } else {
-            home.play(Collections.singletonList(home.movieMedia((Stream) item.ref)), 0);
+            home.playEntry((History.Entry) item.ref);
         }
     }
 
-    private void toggleFavorite(PosterItem item) {
-        if (item == null || favorites == null) {
+    private void open(PosterItem item) {
+        if (item.kind == PosterItem.KIND_SERIES) {
+            home.openSeries((Series) item.ref);
+        } else if (item.kind == PosterItem.KIND_CHANNEL) {
+            home.openLive((Stream) item.ref, "");
+        } else if (item.kind == PosterItem.KIND_EPISODE) {
+            home.playEntry((History.Entry) item.ref);
+        } else {
+            home.openMovie((Stream) item.ref);
+        }
+    }
+
+    /** Key that identifies an item across a rebuild of the sections. */
+    private static String keyOf(PosterItem item) {
+        String type = Items.typeOf(item);
+        int id = Items.idOf(item);
+        if (type != null && id != 0) {
+            return type + ":" + id;
+        }
+        return item.kind + ":" + item.title;
+    }
+
+    private void toggleWatchList(PosterItem item, int rowIndex) {
+        if (item == null || watchList == null || item.kind == PosterItem.KIND_EPISODE) {
             return;
         }
-        String type;
-        int id;
-        if (item.kind == PosterItem.KIND_SERIES) {
-            type = "s";
-            id = ((Series) item.ref).id;
-        } else {
-            type = "m";
-            id = ((Stream) item.ref).id;
+        boolean added = Items.toggleWatchList(item, watchList);
+        toast(added ? "Adicionado à Watch List" : "Removido da Watch List");
+        if (!loaded) {
+            return;
         }
-        item.favorite = favorites.toggle(Favorites.key(type, id));
-        toast(item.favorite ? "Adicionado aos favoritos" : "Removido dos favoritos");
-        for (Map.Entry<View, PosterItem> entry : tileItems.entrySet()) {
-            if (entry.getValue() == item) {
-                Cards.Card card = (Cards.Card) entry.getKey().getTag();
-                if (card.heart != null) {
-                    card.heart.setVisibility(item.favorite ? View.VISIBLE : View.GONE);
+        // the "Sua Watch List" section and the marks follow the change right away
+        String key = keyOf(item);
+        focusKey = key;
+        focusRow = rowIndex;
+        refresh();
+        refocus(key, rowIndex);
+    }
+
+    /** Puts the focus back on the card of {@code key} (or on the same row) after a rebuild. */
+    private void refocus(final String key, final int rowIndex) {
+        body.post(new Runnable() {
+            public void run() {
+                for (Map.Entry<View, Tile> entry : tiles.entrySet()) {
+                    Tile tile = entry.getValue();
+                    if (keyOf(tile.item).equals(key)) {
+                        entry.getKey().requestFocus();
+                        return;
+                    }
                 }
-            }
-        }
-        updateFavoriteLabel();
-    }
-
-    // ------------------------------------------------------------------ rail
-
-    private void onRail(int index) {
-        switch (index) {
-            case RAIL_SEARCH:
-                home.openSearch();
-                break;
-            case RAIL_HOME:
-                break;
-            case RAIL_LIVE:
-                home.openBrowse(BrowsePage.MODE_LIVE);
-                break;
-            case RAIL_MOVIES:
-                home.openBrowse(BrowsePage.MODE_MOVIES);
-                break;
-            case RAIL_SERIES:
-                home.openBrowse(BrowsePage.MODE_SERIES);
-                break;
-            case RAIL_CONFIG:
-                home.openSettings();
-                break;
-            case RAIL_EXPAND:
-                toggleExpanded();
-                break;
-            case RAIL_PLUS: {
-                View focus = home.getCurrentFocus();
-                PosterItem item = tileItems.get(focus);
-                toggleFavorite(item == null ? current : item);
-                break;
-            }
-            case RAIL_SHUFFLE:
-                shuffle();
-                break;
-            default:
-                break;
-        }
-    }
-
-    /** "Expand" shows the hero alone, full height. */
-    private void toggleExpanded() {
-        expanded = !expanded;
-        rowsBox.setVisibility(expanded ? View.GONE : View.VISIBLE);
-        for (View arrow : arrows) {
-            arrow.setVisibility(View.GONE);
-        }
-        int height = expanded ? MATCH : Ui.px(HERO_HEIGHT);
-        heroImage.getLayoutParams().height = height;
-        heroLeft.getLayoutParams().height = height;
-        heroImage.requestLayout();
-        heroLeft.requestLayout();
-        if (!expanded) {
-            updateArrow(0);
-            updateArrow(1);
-        }
-    }
-
-    /** "Shuffle" plays a random live channel. */
-    private void shuffle() {
-        Repository.get(home).liveStreams(new Call<List<Stream>>() {
-            public void onResult(List<Stream> result) {
-                if (result.isEmpty()) {
-                    toast("Nenhum canal disponível.");
-                    return;
+                for (Map.Entry<View, Tile> entry : tiles.entrySet()) {
+                    if (entry.getValue().row == rowIndex) {
+                        entry.getKey().requestFocus();
+                        return;
+                    }
                 }
-                Stream s = result.get(new Random().nextInt(result.size()));
-                home.play(Collections.singletonList(home.liveMedia(s)), 0);
-            }
-
-            public void onError(String message) {
-                toast(message);
+                playButton.requestFocus();
             }
         });
     }

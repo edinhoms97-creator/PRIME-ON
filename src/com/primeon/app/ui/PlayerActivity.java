@@ -38,7 +38,7 @@ import androidx.media3.ui.AspectRatioFrameLayout;
 import androidx.media3.ui.PlayerView;
 
 import com.primeon.app.App;
-import com.primeon.app.model.Favorites;
+import com.primeon.app.model.WatchList;
 import com.primeon.app.model.History;
 import com.primeon.app.model.Media;
 import com.primeon.app.model.Settings;
@@ -91,7 +91,7 @@ public class PlayerActivity extends BaseActivity {
 
     private int index;
     private String profileId = "";
-    private Favorites favorites;
+    private WatchList watchList;
     private ExoPlayer player;
     private PlayerView playerView;
     private MediaItem mediaItem;
@@ -140,8 +140,8 @@ public class PlayerActivity extends BaseActivity {
     private LinearLayout optionsList;
     private LinearLayout errorBox;
     private TextView errorText;
-    private TextView retryButton;
-    private TextView nextChannelButton;
+    private FrameLayout retryButton;
+    private FrameLayout nextChannelButton;
 
     private final Player.Listener listener = new Player.Listener() {
         public void onPlayerError(PlaybackException error) {
@@ -264,7 +264,7 @@ public class PlayerActivity extends BaseActivity {
         if (index < 0 || index >= items.size()) {
             index = 0;
         }
-        favorites = new Favorites(this, profileId);
+        watchList = new WatchList(this, profileId);
         aspectMode = Settings.aspect(this);
 
         setupContent(buildUi());
@@ -336,8 +336,8 @@ public class PlayerActivity extends BaseActivity {
         Ui.ellipsize(subtitleView, 1);
         titles.addView(subtitleView, Ui.lp(MATCH, WRAP));
         titleRow.addView(titles, Ui.lp(0, WRAP, 1f));
-        liveBadge = Ui.caps(this, "AO VIVO", 7, Color.WHITE, true, 0.1f);
-        liveBadge.setBackground(Ui.shape(Ui.BRAND, 3, 0, 0));
+        liveBadge = Ui.caps(this, "AO VIVO", 7, Ui.TEXT_INVERSE, true, 0.1f);
+        liveBadge.setBackground(Ui.shape(Ui.ACCENT, 3, 0, 0));
         liveBadge.setPadding(Ui.px(5), Ui.px(2), Ui.px(5), Ui.px(2));
         titleRow.addView(liveBadge, Ui.lp(WRAP, WRAP));
         topBar.addView(titleRow, Ui.lp(MATCH, WRAP));
@@ -402,7 +402,7 @@ public class PlayerActivity extends BaseActivity {
         bottomBar.addView(timeRow, timeParams);
 
         liveRow = Ui.row(this);
-        TextView liveText = Ui.caps(this, "AO VIVO", 8.5f, Ui.BRAND, true, 0.1f);
+        TextView liveText = Ui.caps(this, "AO VIVO", 8.5f, Ui.TEXT, true, 0.1f);
         liveRow.addView(liveText, Ui.lp(WRAP, WRAP));
         channelPosition = Ui.label(this, "", 8.5f, Ui.TEXT_DIM, false);
         LinearLayout.LayoutParams channelParams = Ui.lp(0, WRAP, 1f);
@@ -444,11 +444,12 @@ public class PlayerActivity extends BaseActivity {
         hint.setGravity(Gravity.CENTER);
         buttons.addView(hint, Ui.lp(0, WRAP, 1f));
 
-        LinearLayout fav = controlButton(IconDrawable.HEART, "FAV", new View.OnClickListener() {
-            public void onClick(View v) {
-                toggleFavorite();
-            }
-        });
+        LinearLayout fav = controlButton(IconDrawable.BOOKMARK, "WATCH LIST",
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        toggleWatchList();
+                    }
+                });
         favIcon = (ImageView) fav.getChildAt(0);
         buttons.addView(fav, Ui.lp(WRAP, Ui.px(30)));
         buttons.addView(controlButton(IconDrawable.AUDIO, "ÁUDIO", optionClick(SECTION_AUDIO)),
@@ -478,7 +479,7 @@ public class PlayerActivity extends BaseActivity {
 
         // options panel (right side)
         optionsPanel = Ui.column(this);
-        optionsPanel.setBackgroundColor(0xF20B0B0F);
+        optionsPanel.setBackgroundColor(0xF20A0A0A);
         optionsPanel.setPadding(Ui.px(12), Ui.px(12), Ui.px(12), Ui.px(10));
         optionsPanel.setVisibility(View.GONE);
         TextView optionsTitle = Ui.caps(this, "Opções", 10f, Ui.TEXT_DIM, true, 0.12f);
@@ -497,7 +498,7 @@ public class PlayerActivity extends BaseActivity {
         // error panel
         errorBox = Ui.column(this);
         errorBox.setGravity(Gravity.CENTER);
-        errorBox.setBackground(Ui.shape(0xF00E0E12, 8, Ui.DIVIDER, 1));
+        errorBox.setBackground(Ui.shape(0xF0101010, 8, Ui.LINE, 1));
         errorBox.setPadding(Ui.px(18), Ui.px(16), Ui.px(18), Ui.px(14));
         errorBox.setVisibility(View.GONE);
         TextView errorTitle = Ui.label(this, "Não foi possível reproduzir", 13, Color.WHITE, true);
@@ -515,7 +516,7 @@ public class PlayerActivity extends BaseActivity {
         LinearLayout.LayoutParams errorButtonsParams = Ui.lp(MATCH, WRAP);
         errorButtonsParams.topMargin = Ui.px(13);
         errorBox.addView(errorButtons, errorButtonsParams);
-        retryButton = Ui.button(this, "TENTAR NOVAMENTE", Ui.ACCENT, new View.OnClickListener() {
+        retryButton = Ui.button(this, "TENTAR NOVAMENTE", true, new View.OnClickListener() {
             public void onClick(View v) {
                 retry();
             }
@@ -523,7 +524,7 @@ public class PlayerActivity extends BaseActivity {
         LinearLayout.LayoutParams retryParams = Ui.lp(WRAP, WRAP);
         retryParams.rightMargin = Ui.px(8);
         errorButtons.addView(retryButton, retryParams);
-        nextChannelButton = Ui.button(this, "PRÓXIMO CANAL", Ui.BUTTON, new View.OnClickListener() {
+        nextChannelButton = Ui.button(this, "PRÓXIMO CANAL", false, new View.OnClickListener() {
             public void onClick(View v) {
                 errorBox.setVisibility(View.GONE);
                 dropFocus();
@@ -533,7 +534,7 @@ public class PlayerActivity extends BaseActivity {
         LinearLayout.LayoutParams nextChannelParams = Ui.lp(WRAP, WRAP);
         nextChannelParams.rightMargin = Ui.px(8);
         errorButtons.addView(nextChannelButton, nextChannelParams);
-        errorButtons.addView(Ui.button(this, "VOLTAR", Ui.BUTTON, new View.OnClickListener() {
+        errorButtons.addView(Ui.button(this, "VOLTAR", false, new View.OnClickListener() {
             public void onClick(View v) {
                 finish();
             }
@@ -661,7 +662,7 @@ public class PlayerActivity extends BaseActivity {
         showBuffer("Carregando…");
         showControls();
         updatePlayIcon();
-        updateFavorite();
+        updateWatchList();
         applyAspect();
         if (isLive) {
             History.record(this, profileId, m, 0, 0);
@@ -861,21 +862,24 @@ public class PlayerActivity extends BaseActivity {
         }
     }
 
-    private void toggleFavorite() {
+    /** Adds the current item to the Watch List (the series, for an episode) or removes it. */
+    private void toggleWatchList() {
         if (current == null) {
             return;
         }
-        boolean added = favorites.toggle(Favorites.key(current.favoriteType(), current.favoriteId()));
-        updateFavorite();
-        info(added ? "Adicionado aos favoritos" : "Removido dos favoritos");
+        boolean added = watchList.toggle(
+                WatchList.key(current.favoriteType(), current.favoriteId()));
+        updateWatchList();
+        info(added ? "Adicionado à Watch List" : "Removido da Watch List");
         showControls();
     }
 
-    private void updateFavorite() {
-        boolean fav = current != null
-                && favorites.has(Favorites.key(current.favoriteType(), current.favoriteId()));
-        favIcon.setImageDrawable(new IconDrawable(fav ? IconDrawable.HEART_FILLED : IconDrawable.HEART,
-                fav ? Ui.BRAND : Color.WHITE, Ui.px(1.8f)));
+    private void updateWatchList() {
+        boolean saved = current != null
+                && watchList.has(WatchList.key(current.favoriteType(), current.favoriteId()));
+        favIcon.setImageDrawable(new IconDrawable(
+                saved ? IconDrawable.BOOKMARK_FILLED : IconDrawable.BOOKMARK,
+                Color.WHITE, Ui.px(1.8f)));
     }
 
     private void updatePlayIcon() {
@@ -1046,11 +1050,23 @@ public class PlayerActivity extends BaseActivity {
         optionsList.addView(header, params);
     }
 
+    /** Selected rows are a white block with black text; the focused row gets a white ring. */
+    private android.graphics.drawable.StateListDrawable optionBackground(boolean selected) {
+        android.graphics.drawable.StateListDrawable d =
+                new android.graphics.drawable.StateListDrawable();
+        d.addState(new int[]{android.R.attr.state_focused},
+                Ui.shape(selected ? Ui.ACCENT : 0xFF2C2C2C, 3, Color.WHITE, 1.2f));
+        d.addState(new int[0], Ui.shape(selected ? Ui.ACCENT : 0x00000000, 3, 0, 0));
+        return d;
+    }
+
     private void addOption(int section, String label, boolean selected, final Runnable action) {
-        TextView row = Ui.label(this, label, 9.6f, Ui.TEXT, false);
+        TextView row = Ui.label(this, label, 9.6f, selected ? Ui.TEXT_INVERSE : Ui.TEXT, false);
         row.setGravity(Gravity.CENTER_VERTICAL);
+        row.setSingleLine(true);
+        Ui.ellipsize(row, 1);
         row.setPadding(Ui.px(8), 0, Ui.px(8), 0);
-        row.setBackground(Ui.rowBackground(selected));
+        row.setBackground(optionBackground(selected));
         row.setFocusable(true);
         row.setFocusableInTouchMode(false);
         row.setClickable(true);

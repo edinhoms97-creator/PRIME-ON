@@ -1,21 +1,14 @@
 package com.primeon.app.ui;
 
-import android.graphics.drawable.ColorDrawable;
-import android.view.Gravity;
 import android.view.View;
-import android.view.ViewGroup;
-import android.widget.FrameLayout;
-import android.widget.GridView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import com.primeon.app.model.Category;
-import com.primeon.app.model.Favorites;
 import com.primeon.app.model.History;
 import com.primeon.app.model.Profile;
 import com.primeon.app.model.Series;
 import com.primeon.app.model.Settings;
 import com.primeon.app.model.Stream;
+import com.primeon.app.model.WatchList;
 import com.primeon.app.net.Repository;
 import com.primeon.app.util.Texts;
 
@@ -28,23 +21,24 @@ import java.util.List;
 import java.util.Map;
 import java.util.Set;
 
-import com.primeon.app.model.Media;
-
 /**
- * Catalogue screen used for Canais (reference image 1), Filmes and Séries (reference image 2):
- * the category panel on the left and a five-column grid of channel cards / posters on the
- * right, over the dark smoky backdrop.
+ * Catalogue screen used for TV (reference image 2), Filmes (image 4, four columns) and
+ * Series (image 5, five columns): the category panel on the left and the grid of channel
+ * cards / posters on the right, over the dark smoky backdrop.
+ * <p>
+ * The special rows of the panel (TODOS, WATCH LIST, CONTINUAR ASSISTINDO, ADICIONADOS
+ * RECENTEMENTE, HISTÓRICO) are rebuilt from the Watch List and from the history every time
+ * the screen is shown, so they always reflect what the user did.
  */
-public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAdapter.OnClick,
-        ContentHeader.Listener {
+public class BrowsePage extends ShellPage {
 
     public static final int MODE_LIVE = 0;
     public static final int MODE_MOVIES = 1;
     public static final int MODE_SERIES = 2;
 
     private static final String CAT_ALL = "";
-    private static final String CAT_FAV = "fav";
-    private static final String CAT_HISTORY = "hist";
+    private static final String CAT_WATCHLIST = "watchlist";
+    private static final String CAT_HISTORY = "history";
     private static final String CAT_RESUME = "resume";
     private static final String CAT_RECENT = "recent";
 
@@ -54,19 +48,10 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
     private static final int SORT_NEWEST = 3;
     private static final int SORT_RATING = 4;
 
-    private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
-    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
+    private static final int RECENT_LIMIT = 400;
 
     private final int mode;
-    private final FrameLayout body;
-    private final CategoryPanel sidebar;
-    private final ContentHeader header;
-    private final GridView grid;
-    private final PosterAdapter adapter;
-    private final TextView empty;
     private final String sectionLabel;
-    private final int sectionIcon;
-
     private final List<Category> categories = new ArrayList<Category>();
     private final List<Category> serverCategoryCache = new ArrayList<Category>();
     private final List<Stream> streams = new ArrayList<Stream>();
@@ -77,89 +62,48 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
     private final Map<Integer, Series> seriesById = new HashMap<Integer, Series>();
     private final Set<String> hiddenCategories = new HashSet<String>();
 
-    private Favorites favorites;
+    private WatchList watchList;
     private String profileId = "";
     private boolean loaded;
     private boolean loading;
-    private boolean sidebarVisible = true;
     private int pending;
     private String itemError;
     private String categoryError;
     private int selected;
     private int sort = SORT_SERVER;
     private String query = "";
+    /** Bumped on every reload: callbacks of an older load are ignored. */
+    private int generation;
 
     public BrowsePage(HomeActivity home, int mode) {
-        super(home);
+        super(home, sectionOf(mode), titleOf(mode), true);
         this.mode = mode;
-        if (mode == MODE_LIVE) {
-            sectionLabel = "Canais";
-            sectionIcon = IconDrawable.TV;
-        } else if (mode == MODE_MOVIES) {
-            sectionLabel = "Filmes";
-            sectionIcon = IconDrawable.MOVIE;
-        } else {
-            sectionLabel = "Séries";
-            sectionIcon = IconDrawable.SERIES;
+        this.sectionLabel = titleOf(mode);
+        setupGrid(mode == MODE_MOVIES ? 4 : 5);
+    }
+
+    private static int sectionOf(int mode) {
+        if (mode == MODE_MOVIES) {
+            return TopBar.SECTION_MOVIES;
         }
-
-        body = new FrameLayout(home);
-        addView(body, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        LinearLayout row = Ui.row(home);
-        row.setGravity(Gravity.TOP);
-        body.addView(row, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        sidebar = new CategoryPanel(home, sectionLabel, true, this);
-        row.addView(sidebar, Ui.lp(Ui.px(CategoryPanel.WIDTH), MATCH));
-
-        FrameLayout right = new FrameLayout(home);
-        row.addView(right, Ui.lp(0, MATCH, 1f));
-        right.addView(Backdrop.view(home), new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        LinearLayout content = Ui.column(home);
-        right.addView(content, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        header = new ContentHeader(home, sectionLabel, sectionIcon, this);
-        content.addView(header, Ui.lp(MATCH, Ui.px(ContentHeader.HEIGHT)));
-
-        adapter = new PosterAdapter(home, this);
-        grid = new GridView(home);
-        grid.setAdapter(adapter);
-        grid.setNumColumns(5);
-        grid.setStretchMode(GridView.NO_STRETCH);
-        grid.setSelector(new ColorDrawable(0x00000000));
-        grid.setVerticalSpacing(Ui.px(7));
-        grid.setHorizontalSpacing(Ui.px(7.2f));
-        grid.setPadding(Ui.px(1), 0, Ui.px(7.5f), Ui.px(7));
-        grid.setClipToPadding(false);
-        grid.setFocusable(false);
-        grid.setFocusableInTouchMode(false);
-        grid.setVerticalScrollBarEnabled(false);
-        content.addView(grid, Ui.lp(MATCH, 0, 1f));
-
-        empty = Ui.label(home, "", 11, Ui.TEXT_DIM, false);
-        empty.setGravity(Gravity.CENTER);
-        empty.setVisibility(View.GONE);
-        FrameLayout.LayoutParams emptyParams = new FrameLayout.LayoutParams(MATCH, MATCH);
-        emptyParams.topMargin = Ui.px(ContentHeader.HEIGHT);
-        right.addView(empty, emptyParams);
-
-        applySidebar();
+        if (mode == MODE_SERIES) {
+            return TopBar.SECTION_SERIES;
+        }
+        return TopBar.SECTION_TV;
     }
 
-    protected FrameLayout body() {
-        return body;
+    private static String titleOf(int mode) {
+        if (mode == MODE_MOVIES) {
+            return "Filmes";
+        }
+        if (mode == MODE_SERIES) {
+            return "Séries";
+        }
+        return "TV";
     }
 
-    private void applySidebar() {
-        sidebar.setVisibility(sidebarVisible ? View.VISIBLE : View.GONE);
-        header.setListVisible(!sidebarVisible);
-        int designWidth = sidebarVisible ? 640 - CategoryPanel.WIDTH : 640;
-        int spacing = Ui.px(7.2f);
-        int columnWidth = (Ui.px(designWidth) - Ui.px(8.5f) - 4 * spacing) / 5;
-        grid.setColumnWidth(columnWidth);
-        adapter.setCardWidthPx(columnWidth);
+    public int mode() {
+        return mode;
     }
 
     // ------------------------------------------------------------------ lifecycle
@@ -171,6 +115,7 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
         } else if (loaded) {
             refreshCounts();
             rebuild();
+            focusGrid();
         }
     }
 
@@ -182,10 +127,12 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
                 c.count = countHistory();
             } else if (CAT_ALL.equals(c.id)) {
                 c.count = mode == MODE_SERIES ? series.size() : streams.size();
-            } else if (CAT_FAV.equals(c.id)) {
-                c.count = countFavorites();
+            } else if (CAT_WATCHLIST.equals(c.id)) {
+                c.count = countWatchList();
             } else if (CAT_RESUME.equals(c.id)) {
                 c.count = countResume();
+            } else if (CAT_RECENT.equals(c.id)) {
+                c.count = mode == MODE_SERIES ? series.size() : streams.size();
             }
         }
         sidebar.updateCategories(categories);
@@ -193,28 +140,29 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
     }
 
     public void onProfileChanged() {
+        generation++;
         loaded = false;
         loading = false;
         streams.clear();
         series.clear();
         categories.clear();
-        adapter.setItems(null);
-        favorites = null;
+        adapter().setItems(null);
+        watchList = null;
         bindProfile();
     }
 
     private void bindProfile() {
         Profile p = Repository.get(home).profile();
         String id = p == null ? "" : p.id;
-        // always re-read: the player or another page may have changed the favourites
-        favorites = new Favorites(home, id);
+        // always re-read: the player, a detail page or another screen may have changed the list
+        watchList = new WatchList(home, id);
         if (!id.equals(profileId)) {
             profileId = id;
             loaded = false;
             streams.clear();
             series.clear();
             categories.clear();
-            adapter.setItems(null);
+            adapter().setItems(null);
         }
     }
 
@@ -222,12 +170,16 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
         loading = true;
         setLoading(true);
         final Repository repo = Repository.get(home);
+        final int gen = ++generation;
         pending = 2;
         itemError = null;
         categoryError = null;
 
         Call<List<Category>> categoryCall = new Call<List<Category>>() {
             public void onResult(List<Category> result) {
+                if (gen != generation) {
+                    return;
+                }
                 serverCategoryCache.clear();
                 serverCategoryCache.addAll(result);
                 pending--;
@@ -235,6 +187,9 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
             }
 
             public void onError(String message) {
+                if (gen != generation) {
+                    return;
+                }
                 categoryError = message;
                 pending--;
                 done();
@@ -242,6 +197,9 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
         };
         Call<List<Stream>> streamCall = new Call<List<Stream>>() {
             public void onResult(List<Stream> result) {
+                if (gen != generation) {
+                    return;
+                }
                 streams.clear();
                 streams.addAll(result);
                 pending--;
@@ -249,6 +207,9 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
             }
 
             public void onError(String message) {
+                if (gen != generation) {
+                    return;
+                }
                 itemError = message;
                 pending--;
                 done();
@@ -256,6 +217,9 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
         };
         Call<List<Series>> seriesCall = new Call<List<Series>>() {
             public void onResult(List<Series> result) {
+                if (gen != generation) {
+                    return;
+                }
                 series.clear();
                 series.addAll(result);
                 pending--;
@@ -263,6 +227,9 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
             }
 
             public void onError(String message) {
+                if (gen != generation) {
+                    return;
+                }
                 itemError = message;
                 pending--;
                 done();
@@ -296,18 +263,24 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
         }
         loaded = true;
         clearStatus();
+        Items.fold(streams, series);
         index();
+        if (categoryError != null) {
+            toast(categoryError);
+        }
         buildCategories();
+        rebuild();
+        focusGrid();
     }
 
     private void index() {
         streamById.clear();
         seriesById.clear();
-        for (Stream s : streams) {
-            streamById.put(s.id, s);
+        for (int i = 0; i < streams.size(); i++) {
+            streamById.put(streams.get(i).id, streams.get(i));
         }
-        for (Series s : series) {
-            seriesById.put(s.id, s);
+        for (int i = 0; i < series.size(); i++) {
+            seriesById.put(series.get(i).id, series.get(i));
         }
         history.clear();
         history.addAll(History.load(home, profileId));
@@ -347,9 +320,9 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
                 : (mode == MODE_MOVIES ? "TODOS OS FILMES" : "TODAS AS SÉRIES"));
         all.count = mode == MODE_SERIES ? series.size() : streams.size();
         categories.add(all);
-        Category fav = new Category(CAT_FAV, "FAVORITOS");
-        fav.count = countFavorites();
-        categories.add(fav);
+        Category watch = new Category(CAT_WATCHLIST, "WATCH LIST");
+        watch.count = countWatchList();
+        categories.add(watch);
         if (mode != MODE_LIVE) {
             Category resume = new Category(CAT_RESUME, "CONTINUAR ASSISTINDO");
             resume.count = countResume();
@@ -406,18 +379,18 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
         return seen.size();
     }
 
-    private int countFavorites() {
+    private int countWatchList() {
         int n = 0;
         if (mode == MODE_SERIES) {
             for (Series s : series) {
-                if (favorites.has(Favorites.key("s", s.id))) {
+                if (watchList.has(WatchList.TYPE_SERIES, s.id)) {
                     n++;
                 }
             }
         } else {
-            String type = mode == MODE_LIVE ? "l" : "m";
+            String type = mode == MODE_LIVE ? WatchList.TYPE_LIVE : WatchList.TYPE_MOVIE;
             for (Stream s : streams) {
-                if (favorites.has(Favorites.key(type, s.id))) {
+                if (watchList.has(type, s.id)) {
                     n++;
                 }
             }
@@ -433,43 +406,10 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
         rebuild();
     }
 
-    public void onBackPressed() {
-        home.goHome();
-    }
-
-    public void onClosePressed() {
-        sidebarVisible = !sidebarVisible;
-        applySidebar();
-        if (loaded) {
-            rebuild();
-        }
-    }
-
-    public boolean onBack() {
-        if (header.isSearching()) {
-            header.hideSearch();
-            Ui.focusFirst(grid);
-            return true;
-        }
-        if (!sidebarVisible) {
-            sidebarVisible = true;
-            applySidebar();
-            return true;
-        }
-        return false;
-    }
-
-    // ------------------------------------------------------------------ header
-
-    public void onQueryChanged(String text) {
-        query = text == null ? "" : text;
-        rebuild();
-    }
-
     public void onMenu() {
         final String[] items = {
                 "Ordem do servidor", "Nome (A–Z)", "Nome (Z–A)", "Mais recentes", "Melhor nota",
-                sidebarVisible ? "Ocultar categorias" : "Mostrar categorias", "Tela inicial"
+                isSidebarVisible() ? "Ocultar categorias" : "Mostrar categorias", "Tela inicial"
         };
         home.showMenu("Opções", items, sort, new BaseActivity.MenuCallback() {
             public void onSelect(int index) {
@@ -485,11 +425,11 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
         });
     }
 
-    public void onList() {
-        if (!sidebarVisible) {
-            sidebarVisible = true;
-            applySidebar();
-        }
+    // ------------------------------------------------------------------ header
+
+    public void onQueryChanged(String text) {
+        query = text == null ? "" : text;
+        rebuild();
     }
 
     // ------------------------------------------------------------------ grid
@@ -505,31 +445,21 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
         if (CAT_ALL.equals(wanted)) {
             return true;
         }
-        if (CAT_FAV.equals(wanted)) {
-            return favorites.has(Favorites.key(type, id));
+        if (CAT_WATCHLIST.equals(wanted)) {
+            return watchList.has(type, id);
         }
         return wanted.equals(categoryId);
     }
 
-    private PosterItem channelItem(Stream s) {
-        PosterItem item = new PosterItem(PosterItem.KIND_CHANNEL, s.name, s.icon, "", s);
-        item.favorite = favorites.has(Favorites.key("l", s.id));
-        return item;
-    }
-
     private PosterItem movieItem(Stream s) {
-        PosterItem item = new PosterItem(PosterItem.KIND_MOVIE, s.name, s.icon, s.rating, s);
-        item.favorite = favorites.has(Favorites.key("m", s.id));
-        History.Entry e = progress.get("m:" + s.id);
-        item.progress = e == null ? -1f : e.progress();
+        PosterItem item = Items.movie(s, watchList);
+        item.progress = Items.progressOf(progress.get("m:" + s.id));
         return item;
     }
 
     private PosterItem seriesItem(Series s) {
-        PosterItem item = new PosterItem(PosterItem.KIND_SERIES, s.name, s.cover, s.rating, s);
-        item.favorite = favorites.has(Favorites.key("s", s.id));
-        History.Entry e = progress.get("s:" + s.id);
-        item.progress = e == null ? -1f : e.progress();
+        PosterItem item = Items.series(s, watchList);
+        item.progress = Items.progressOf(progress.get("s:" + s.id));
         return item;
     }
 
@@ -546,14 +476,14 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
             case SORT_AZ:
                 Collections.sort(list, new Comparator<Stream>() {
                     public int compare(Stream a, Stream b) {
-                        return Texts.fold(a.name).compareTo(Texts.fold(b.name));
+                        return a.folded.compareTo(b.folded);
                     }
                 });
                 break;
             case SORT_ZA:
                 Collections.sort(list, new Comparator<Stream>() {
                     public int compare(Stream a, Stream b) {
-                        return Texts.fold(b.name).compareTo(Texts.fold(a.name));
+                        return b.folded.compareTo(a.folded);
                     }
                 });
                 break;
@@ -569,7 +499,7 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
                     public int compare(Stream a, Stream b) {
                         double ra = ratingValue(a.rating);
                         double rb = ratingValue(b.rating);
-                        return ra < rb ? 1 : (ra > rb ? -1 : Texts.fold(a.name).compareTo(Texts.fold(b.name)));
+                        return ra < rb ? 1 : (ra > rb ? -1 : a.folded.compareTo(b.folded));
                     }
                 });
                 break;
@@ -583,14 +513,14 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
             case SORT_AZ:
                 Collections.sort(list, new Comparator<Series>() {
                     public int compare(Series a, Series b) {
-                        return Texts.fold(a.name).compareTo(Texts.fold(b.name));
+                        return a.folded.compareTo(b.folded);
                     }
                 });
                 break;
             case SORT_ZA:
                 Collections.sort(list, new Comparator<Series>() {
                     public int compare(Series a, Series b) {
-                        return Texts.fold(b.name).compareTo(Texts.fold(a.name));
+                        return b.folded.compareTo(a.folded);
                     }
                 });
                 break;
@@ -606,7 +536,7 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
                     public int compare(Series a, Series b) {
                         double ra = ratingValue(a.rating);
                         double rb = ratingValue(b.rating);
-                        return ra < rb ? 1 : (ra > rb ? -1 : Texts.fold(a.name).compareTo(Texts.fold(b.name)));
+                        return ra < rb ? 1 : (ra > rb ? -1 : a.folded.compareTo(b.folded));
                     }
                 });
                 break;
@@ -621,6 +551,8 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
         }
         Category category = sidebar.category(selected);
         String wanted = category == null ? CAT_ALL : category.id;
+        String needle = Texts.fold(query);
+        boolean search = needle.length() > 0;
         List<PosterItem> items = new ArrayList<PosterItem>();
 
         if (mode == MODE_SERIES) {
@@ -632,37 +564,52 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
                         continue;
                     }
                     Series s = seriesById.get(e.parentId);
-                    if (s != null && visible(s.categoryId) && Texts.contains(s.name, query)) {
+                    if (s != null && visible(s.categoryId)
+                            && (!search || s.folded.contains(needle))) {
                         items.add(seriesItem(s));
                     }
                 }
             } else {
                 List<Series> list = new ArrayList<Series>();
                 for (Series s : series) {
-                    if (matches(s.categoryId, "s", s.id, wanted)) {
+                    if (matches(s.categoryId, WatchList.TYPE_SERIES, s.id, wanted)) {
                         list.add(s);
                     }
                 }
-                sortSeries(list);
-                for (Series s : list) {
-                    if (Texts.contains(s.name, query)) {
+                if (CAT_RECENT.equals(wanted)) {
+                    Collections.sort(list, new Comparator<Series>() {
+                        public int compare(Series a, Series b) {
+                            return a.added < b.added ? 1 : (a.added > b.added ? -1 : 0);
+                        }
+                    });
+                    if (list.size() > RECENT_LIMIT) {
+                        list = new ArrayList<Series>(list.subList(0, RECENT_LIMIT));
+                    }
+                } else {
+                    sortSeries(list);
+                }
+                for (int i = 0; i < list.size(); i++) {
+                    Series s = list.get(i);
+                    if (!search || s.folded.contains(needle)) {
                         items.add(seriesItem(s));
                     }
                 }
             }
         } else {
-            String type = mode == MODE_LIVE ? "l" : "m";
+            String type = mode == MODE_LIVE ? WatchList.TYPE_LIVE : WatchList.TYPE_MOVIE;
             if (CAT_HISTORY.equals(wanted)) {
                 for (History.Entry e : history) {
                     Stream s = "l".equals(e.type) ? streamById.get(e.id) : null;
-                    if (s != null && visible(s.categoryId) && Texts.contains(s.name, query)) {
-                        items.add(channelItem(s));
+                    if (s != null && visible(s.categoryId)
+                            && (!search || s.folded.contains(needle))) {
+                        items.add(Items.channel(s, watchList));
                     }
                 }
             } else if (CAT_RESUME.equals(wanted)) {
                 for (History.Entry e : history) {
                     Stream s = "m".equals(e.type) && e.resumable() ? streamById.get(e.id) : null;
-                    if (s != null && visible(s.categoryId) && Texts.contains(s.name, query)) {
+                    if (s != null && visible(s.categoryId)
+                            && (!search || s.folded.contains(needle))) {
                         items.add(movieItem(s));
                     }
                 }
@@ -673,83 +620,80 @@ public class BrowsePage extends Page implements CategoryPanel.Listener, PosterAd
                         list.add(s);
                     }
                 }
-                sortStreams(list);
-                for (Stream s : list) {
-                    if (Texts.contains(s.name, query)) {
-                        items.add(mode == MODE_LIVE ? channelItem(s) : movieItem(s));
+                if (CAT_RECENT.equals(wanted)) {
+                    Collections.sort(list, new Comparator<Stream>() {
+                        public int compare(Stream a, Stream b) {
+                            return a.added < b.added ? 1 : (a.added > b.added ? -1 : 0);
+                        }
+                    });
+                    if (list.size() > RECENT_LIMIT) {
+                        list = new ArrayList<Stream>(list.subList(0, RECENT_LIMIT));
+                    }
+                } else {
+                    sortStreams(list);
+                }
+                for (int i = 0; i < list.size(); i++) {
+                    Stream s = list.get(i);
+                    if (!search || s.folded.contains(needle)) {
+                        items.add(mode == MODE_LIVE ? Items.channel(s, watchList) : movieItem(s));
                     }
                 }
             }
         }
 
-        adapter.setItems(items);
-        header.setTitle(category == null ? "" : category.name, category != null && category.locked);
+        adapter().setItems(items);
+        header.setTitle(category == null ? sectionLabel : category.name,
+                category != null && category.locked);
         if (items.isEmpty()) {
-            empty.setText(query.length() > 0 ? "Nenhum resultado para \"" + query + "\"."
+            showEmpty(query.length() > 0 ? "Nenhum resultado para \"" + query + "\"."
                     : "Nenhum item nesta categoria.");
-            empty.setVisibility(View.VISIBLE);
         } else {
-            empty.setVisibility(View.GONE);
+            showEmpty(null);
         }
-        Ui.focusFirst(grid);
     }
 
-    private void toggleFavorite(PosterItem item) {
-        String type;
-        int id;
-        if (item.kind == PosterItem.KIND_SERIES) {
-            type = "s";
-            id = ((Series) item.ref).id;
-        } else if (item.kind == PosterItem.KIND_CHANNEL) {
-            type = "l";
-            id = ((Stream) item.ref).id;
-        } else {
-            type = "m";
-            id = ((Stream) item.ref).id;
+    /** Id of the category being shown ("" for the special rows), used by the live screen. */
+    private String currentCategoryId() {
+        Category category = sidebar.category(selected);
+        if (category == null || CAT_HISTORY.equals(category.id) || CAT_WATCHLIST.equals(category.id)) {
+            return "";
         }
-        boolean added = favorites.toggle(Favorites.key(type, id));
-        item.favorite = added;
-        toast(added ? "Adicionado aos favoritos" : "Removido dos favoritos");
-        // rebind the visible cards in place so the focus stays on this item
-        adapter.notifyDataSetChanged();
+        return category.id;
+    }
+
+    private void updateWatchListCount() {
         for (Category c : categories) {
-            if (CAT_FAV.equals(c.id)) {
-                c.count = countFavorites();
+            if (CAT_WATCHLIST.equals(c.id)) {
+                c.count = countWatchList();
             }
         }
         sidebar.updateCategories(categories);
         sidebar.setSelected(selected);
-        Category currentCategory = sidebar.category(selected);
-        if (currentCategory != null && CAT_FAV.equals(currentCategory.id)) {
-            // the item no longer belongs to the list being shown
-            rebuild();
-        }
     }
+
+    // ------------------------------------------------------------------ grid callbacks
 
     public void onClick(PosterItem item) {
         if (item.kind == PosterItem.KIND_SERIES) {
             home.openSeries((Series) item.ref);
-            return;
-        }
-        if (item.kind == PosterItem.KIND_CHANNEL) {
-            List<Media> playlist = new ArrayList<Media>();
-            int index = 0;
-            for (PosterItem it : adapter.items()) {
-                if (it.kind != PosterItem.KIND_CHANNEL) {
-                    continue;
-                }
-                if (it == item) {
-                    index = playlist.size();
-                }
-                playlist.add(home.liveMedia((Stream) it.ref));
-            }
-            home.play(playlist, index);
+        } else if (item.kind == PosterItem.KIND_CHANNEL) {
+            home.openLive((Stream) item.ref, currentCategoryId());
         } else {
-            home.play(Collections.singletonList(home.movieMedia((Stream) item.ref)), 0);
+            home.openMovie((Stream) item.ref);
         }
     }
 
     public void onLongClick(PosterItem item) {
-        toggleFavorite(item);
+        boolean added = Items.toggleWatchList(item, watchList);
+        toast(added ? "Adicionado à Watch List" : "Removido da Watch List");
+        // rebind the visible cards in place so the focus stays on this item
+        adapter().refreshVisible(grid());
+        updateWatchListCount();
+        Category current = sidebar.category(selected);
+        if (current != null && CAT_WATCHLIST.equals(current.id)) {
+            // the item no longer belongs to the list being shown
+            rebuild();
+            focusGrid();
+        }
     }
 }

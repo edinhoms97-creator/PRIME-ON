@@ -12,8 +12,8 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Per-profile watch history: recently watched channels ("HISTÓRICO") and the saved
- * playback position of movies and episodes ("CONTINUAR ASSISTINDO").
+ * Per-profile watch history: recently watched channels, movies and episodes (newest first)
+ * and the saved playback position of movies and episodes ("CONTINUAR ASSISTINDO").
  */
 public final class History {
 
@@ -165,9 +165,9 @@ public final class History {
         App.prefs(context).edit().remove(key(profileId)).apply();
     }
 
-    /** Drops every favourite of the profile (used by the settings screen). */
-    public static void clearFavorites(Context context, String profileId) {
+    /** Drops the whole Watch List of the profile (used by the settings screen). */
+    public static void clearWatchList(Context context, String profileId) {
         SharedPreferences prefs = App.prefs(context);
-        prefs.edit().remove(App.KEY_FAVORITES + (profileId == null ? "" : profileId)).apply();
+        prefs.edit().remove(App.KEY_WATCH_LIST + (profileId == null ? "" : profileId)).apply();
     }
 }

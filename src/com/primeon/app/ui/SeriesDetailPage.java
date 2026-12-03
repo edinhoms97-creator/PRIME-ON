@@ -1,14 +1,7 @@
 package com.primeon.app.ui;
 
-import android.graphics.Color;
-import android.graphics.drawable.ColorDrawable;
-import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
-import android.widget.FrameLayout;
-import android.widget.GridView;
-import android.widget.LinearLayout;
-import android.widget.TextView;
 
 import com.primeon.app.model.Category;
 import com.primeon.app.model.Episode;
@@ -17,115 +10,73 @@ import com.primeon.app.model.Profile;
 import com.primeon.app.model.Season;
 import com.primeon.app.model.Series;
 import com.primeon.app.model.SeriesInfo;
+import com.primeon.app.model.WatchList;
 import com.primeon.app.net.Repository;
+import com.primeon.app.util.Texts;
 
 import java.util.ArrayList;
-import java.util.Collections;
+import java.util.HashMap;
 import java.util.List;
-import java.util.Locale;
+import java.util.Map;
 
 /**
- * Series detail: seasons in the left panel (same shell as the catalogue) and the episodes
- * of the selected season as cards in the grid.
+ * Series details: poster, synopsis and the "Assistir" / "Watch List" pills on top; the seasons
+ * in the left panel and the episodes of the selected season as cards in the grid. A card
+ * shows the episode label, the cover and the progress bar of the saved position.
  */
-public class SeriesDetailPage extends Page implements CategoryPanel.Listener, PosterAdapter.OnClick {
+public class SeriesDetailPage extends ShellPage {
 
+    private static final String ROW_ALL = "";
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
-    private final FrameLayout body;
     private final Series series;
-    private final CategoryPanel sidebar;
-    private final ContentHeader header;
-    private final TextView meta;
-    private final TextView plot;
-    private final GridView grid;
-    private final PosterAdapter adapter;
-    private final String profileId;
-    private final List<History.Entry> history = new ArrayList<History.Entry>();
+    private final DetailHeader detail;
+    private final List<Category> rows = new ArrayList<Category>();
+    private final Map<Integer, History.Entry> history = new HashMap<Integer, History.Entry>();
 
+    private WatchList watchList;
+    private String profileId = "";
     private SeriesInfo info;
     private boolean loading;
     private int selected;
+    private String query = "";
 
     public SeriesDetailPage(HomeActivity home, Series series) {
-        super(home);
+        super(home, TopBar.SECTION_SERIES, "Série", false);
         this.series = series;
-        Profile p = Repository.get(home).profile();
-        profileId = p == null ? "" : p.id;
-
-        body = new FrameLayout(home);
-        addView(body, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        LinearLayout row = Ui.row(home);
-        row.setGravity(Gravity.TOP);
-        body.addView(row, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        sidebar = new CategoryPanel(home, "TEMPORADAS", false, this);
-        row.addView(sidebar, Ui.lp(Ui.px(CategoryPanel.WIDTH), MATCH));
-
-        FrameLayout right = new FrameLayout(home);
-        row.addView(right, Ui.lp(0, MATCH, 1f));
-        right.addView(Backdrop.view(home), new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        LinearLayout content = Ui.column(home);
-        right.addView(content, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        header = new ContentHeader(home, "Séries", IconDrawable.SERIES, null);
+        setupGrid(5);
         header.setMenuVisible(false);
         header.setTitle(series.name, false);
-        content.addView(header, Ui.lp(MATCH, Ui.px(ContentHeader.HEIGHT)));
 
-        LinearLayout card = Ui.column(home);
-        card.setBackground(Ui.shape(Ui.GLASS, 3, 0, 0));
-        card.setPadding(Ui.px(9), Ui.px(6), Ui.px(9), Ui.px(6));
-        meta = Ui.label(home, "", 9, Ui.TEXT, true);
-        Ui.ellipsize(meta, 1);
-        card.addView(meta, Ui.lp(MATCH, WRAP));
-        plot = Ui.label(home, "", 8.4f, Ui.TEXT_DIM, false);
-        plot.setLineSpacing(0f, 1.05f);
-        Ui.ellipsize(plot, 3);
-        LinearLayout.LayoutParams plotParams = Ui.lp(MATCH, WRAP);
-        plotParams.topMargin = Ui.px(3);
-        card.addView(plot, plotParams);
-        LinearLayout.LayoutParams cardParams = Ui.lp(MATCH, WRAP);
-        cardParams.leftMargin = Ui.px(8);
-        cardParams.rightMargin = Ui.px(7.5f);
-        cardParams.bottomMargin = Ui.px(7);
-        content.addView(card, cardParams);
+        detail = new DetailHeader(home, series.cover, new DetailHeader.Listener() {
+            public void onPlay() {
+                SeriesDetailPage.this.home.playSeries(SeriesDetailPage.this.series);
+            }
 
-        adapter = new PosterAdapter(home, this);
-        grid = new GridView(home);
-        grid.setAdapter(adapter);
-        grid.setNumColumns(5);
-        grid.setStretchMode(GridView.NO_STRETCH);
-        grid.setSelector(new ColorDrawable(0x00000000));
-        grid.setVerticalSpacing(Ui.px(7));
-        grid.setHorizontalSpacing(Ui.px(7.2f));
-        grid.setPadding(Ui.px(1), 0, Ui.px(7.5f), Ui.px(7));
-        grid.setClipToPadding(false);
-        grid.setFocusable(false);
-        grid.setFocusableInTouchMode(false);
-        grid.setVerticalScrollBarEnabled(false);
-        int spacing = Ui.px(7.2f);
-        int columnWidth = (Ui.px(640 - CategoryPanel.WIDTH) - Ui.px(8.5f) - 4 * spacing) / 5;
-        grid.setColumnWidth(columnWidth);
-        adapter.setCardWidthPx(columnWidth);
-        content.addView(grid, Ui.lp(MATCH, 0, 1f));
+            public void onWatchList() {
+                toggleWatchList();
+            }
+        });
+        content.addView(detail, 1, Ui.lp(MATCH, WRAP));
     }
 
-    protected FrameLayout body() {
-        return body;
-    }
+    // ------------------------------------------------------------------ lifecycle
 
     public void onShow() {
+        Profile p = Repository.get(home).profile();
+        profileId = p == null ? "" : p.id;
+        watchList = new WatchList(home, profileId);
+        detail.setTitle(series.name);
+        detail.setWatchList(watchList.has(WatchList.TYPE_SERIES, series.id));
+        bindDetail();
         if (info == null && !loading) {
             load();
         } else if (info != null) {
-            // refresh the progress bars after the player
-            history.clear();
-            history.addAll(History.load(home, profileId));
-            onCategory(selected);
+            // the player may have changed the saved positions
+            reloadHistory();
+            rebuild();
+            focusGrid();
         }
     }
 
@@ -137,7 +88,10 @@ public class SeriesDetailPage extends Page implements CategoryPanel.Listener, Po
                 loading = false;
                 info = result;
                 clearStatus();
-                bind();
+                buildRows();
+                reloadHistory();
+                rebuild();
+                focusGrid();
             }
 
             public void onError(String message) {
@@ -151,70 +105,122 @@ public class SeriesDetailPage extends Page implements CategoryPanel.Listener, Po
         });
     }
 
-    private void bind() {
-        String name = info.name.length() > 0 ? info.name : series.name;
-        header.setTitle(name, false);
-        StringBuilder metaText = new StringBuilder();
-        if (info.year.length() > 0) {
-            metaText.append(info.year);
-        }
-        if (info.rating.length() > 0) {
-            if (metaText.length() > 0) {
-                metaText.append("  •  ");
-            }
-            metaText.append("Nota ").append(info.rating);
-        }
-        if (info.genre.length() > 0) {
-            if (metaText.length() > 0) {
-                metaText.append("  •  ");
-            }
-            metaText.append(info.genre);
-        }
-        meta.setText(metaText.toString());
-        meta.setVisibility(metaText.length() > 0 ? View.VISIBLE : View.GONE);
-        String description = info.plot.length() > 0 ? info.plot : series.plot;
-        plot.setText(description);
-        plot.setVisibility(description.length() > 0 ? View.VISIBLE : View.GONE);
-
+    private void reloadHistory() {
         history.clear();
-        history.addAll(History.load(home, profileId));
+        for (History.Entry e : History.load(home, profileId)) {
+            if ("e".equals(e.type)) {
+                history.put(e.id, e);
+            }
+        }
+    }
 
-        List<Category> seasons = new ArrayList<Category>();
+    private void bindDetail() {
+        String rating = info != null && info.rating.length() > 0 ? info.rating : series.rating;
+        String year = info != null && info.year.length() > 0 ? info.year : series.year;
+        StringBuilder meta = new StringBuilder();
+        if (rating != null && rating.length() > 0) {
+            meta.append(rating).append("/10");
+        }
+        if (year != null && year.length() > 0) {
+            append(meta, year);
+        }
+        if (info != null) {
+            append(meta, info.genre);
+            int episodes = 0;
+            for (Season s : info.seasons) {
+                episodes += info.episodesOf(s.number).size();
+            }
+            if (episodes > 0) {
+                append(meta, episodes + " episódios");
+            }
+        }
+        detail.setMeta(meta.toString());
+        detail.setPlot(info != null && info.plot.length() > 0 ? info.plot : series.plot);
+        StringBuilder credits = new StringBuilder();
+        if (info != null) {
+            if (info.director.length() > 0) {
+                credits.append("Direção: ").append(info.director);
+            }
+            if (info.cast.length() > 0) {
+                if (credits.length() > 0) {
+                    credits.append("   •   ");
+                }
+                credits.append("Elenco: ").append(info.cast);
+            }
+        }
+        detail.setCredits(credits.toString());
+    }
+
+    private static void append(StringBuilder sb, String part) {
+        if (part == null || part.length() == 0) {
+            return;
+        }
+        if (sb.length() > 0) {
+            sb.append("  ·  ");
+        }
+        sb.append(part);
+    }
+
+    private void buildRows() {
+        rows.clear();
+        int total = 0;
+        for (Season s : info.seasons) {
+            total += info.episodesOf(s.number).size();
+        }
+        Category all = new Category(ROW_ALL, "TODOS OS EPISÓDIOS");
+        all.count = total;
+        rows.add(all);
         for (Season s : info.seasons) {
             Category c = new Category(String.valueOf(s.number),
                     s.name.length() > 0 ? s.name : "Temporada " + s.number);
             c.count = info.episodesOf(s.number).size();
-            seasons.add(c);
+            rows.add(c);
         }
-        sidebar.setCategories(seasons);
+        sidebar.setCategories(rows);
+        sidebar.setSelected(selected);
+        bindDetail();
     }
+
+    // ------------------------------------------------------------------ grid
+
+    private void rebuild() {
+        if (info == null) {
+            return;
+        }
+        Category row = sidebar.category(selected);
+        String wanted = row == null ? ROW_ALL : row.id;
+        String needle = Texts.fold(query);
+        boolean search = needle.length() > 0;
+        List<PosterItem> items = new ArrayList<PosterItem>();
+        for (Season s : info.seasons) {
+            if (wanted.length() > 0 && !wanted.equals(String.valueOf(s.number))) {
+                continue;
+            }
+            for (Episode e : info.episodesOf(s.number)) {
+                PosterItem item = Items.episode(e, series);
+                if (search && !Texts.fold(item.title).contains(needle)) {
+                    continue;
+                }
+                item.progress = Items.progressOf(history.get(e.id));
+                items.add(item);
+            }
+        }
+        adapter().setItems(items);
+        header.setTitle(series.name, false);
+        if (items.isEmpty()) {
+            showEmpty(search ? "Nenhum resultado para \"" + query + "\"."
+                    : "Nenhum episódio nesta temporada.");
+        } else {
+            showEmpty(null);
+        }
+    }
+
+    // ------------------------------------------------------------------ callbacks
 
     public void onCategory(int index) {
         selected = index;
         sidebar.setSelected(index);
-        Category c = sidebar.category(index);
-        int seasonNumber = 0;
-        if (c != null) {
-            try {
-                seasonNumber = Integer.parseInt(c.id);
-            } catch (NumberFormatException ignored) {
-                seasonNumber = 0;
-            }
-        }
-        List<PosterItem> items = new ArrayList<PosterItem>();
-        if (info != null) {
-            for (Episode e : info.episodesOf(seasonNumber)) {
-                String label = e.number > 0
-                        ? String.format(Locale.US, "S%02dE%02d", e.season, e.number) + " • " + e.title
-                        : e.title;
-                PosterItem item = new PosterItem(PosterItem.KIND_EPISODE, label, e.cover, "", e);
-                History.Entry entry = History.find(history, "e", e.id);
-                item.progress = entry == null ? -1f : entry.progress();
-                items.add(item);
-            }
-        }
-        adapter.setItems(items);
-        Ui.focusFirst(grid);
+        rebuild();
     }
 
     public void onBackPressed() {
@@ -225,16 +231,24 @@ public class SeriesDetailPage extends Page implements CategoryPanel.Listener, Po
         home.closeDetail();
     }
 
-    public boolean onBack() {
-        home.closeDetail();
-        return true;
+    public void onQueryChanged(String text) {
+        query = text == null ? "" : text;
+        rebuild();
     }
 
     public void onClick(PosterItem item) {
-        Episode e = (Episode) item.ref;
-        home.play(Collections.singletonList(home.episodeMedia(series, e)), 0);
+        Episode episode = (Episode) item.ref;
+        home.playEpisode(series, episode.id);
     }
 
     public void onLongClick(PosterItem item) {
+        // episodes are not stored on their own: the whole series goes to the Watch List
+        toggleWatchList();
+    }
+
+    private void toggleWatchList() {
+        boolean added = watchList.toggle(WatchList.TYPE_SERIES, series.id);
+        detail.setWatchList(added);
+        toast(added ? "Série adicionada à Watch List" : "Série removida da Watch List");
     }
 }

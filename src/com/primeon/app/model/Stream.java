@@ -15,4 +15,8 @@ public class Stream {
     public String year = "";
     public long added;
     public int type = TYPE_LIVE;
+    /** Channel number sent by some panels ("num"); 0 when absent. */
+    public int num;
+    /** Accent-free lower-case name, cached by the screens for fast search and sorting. */
+    public String folded = "";
 }

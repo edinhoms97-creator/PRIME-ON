@@ -8,21 +8,32 @@ import android.widget.FrameLayout;
 
 import com.primeon.app.App;
 import com.primeon.app.model.Episode;
+import com.primeon.app.model.History;
 import com.primeon.app.model.Media;
 import com.primeon.app.model.Profile;
 import com.primeon.app.model.ProfileStore;
+import com.primeon.app.model.Season;
 import com.primeon.app.model.Series;
+import com.primeon.app.model.SeriesInfo;
 import com.primeon.app.model.Settings;
 import com.primeon.app.model.Stream;
 import com.primeon.app.net.Repository;
 import com.primeon.app.net.UpdateChecker;
 
+import java.util.ArrayList;
+import java.util.Collections;
 import java.util.List;
 
 /**
- * Single host activity: the Home screen (reference image 3) and, opened from its rail,
- * the channels / films / series catalogue (reference images 1 and 2), the search page,
- * the settings page and the series detail page.
+ * Single host activity. It shows one page at a time inside a 16:9 frame:
+ * <ul>
+ * <li>Home (image 1), TV (image 2), Filmes (image 4), Series (image 5), Novos &amp; Recentes,
+ * Watch List, Busca and Config;</li>
+ * <li>and, on top of the current page, a detail overlay: the live channel screen (image 3),
+ * the movie details or the series seasons / episodes.</li>
+ * </ul>
+ * The pages are created once and kept, so going back to a screen keeps its scroll position,
+ * its filters and its search text.
  */
 public class HomeActivity extends BaseActivity {
 
@@ -34,10 +45,12 @@ public class HomeActivity extends BaseActivity {
     private BrowsePage live;
     private BrowsePage movies;
     private BrowsePage seriesPage;
+    private NewReleasesPage newReleases;
+    private WatchListPage watchList;
     private SearchPage search;
     private SettingsPage settings;
-    private SeriesDetailPage detail;
     private Page current;
+    private Page overlay;
     private String profileId = "";
 
     @Override
@@ -61,15 +74,34 @@ public class HomeActivity extends BaseActivity {
     @Override
     protected void onResume() {
         super.onResume();
-        // coming back from the player: refresh progress bars, history and favourites
-        if (detail != null) {
-            detail.onShow();
+        // coming back from the player: refresh progress bars, history and Watch List
+        if (overlay != null) {
+            overlay.onShow();
         } else if (current != null) {
             current.onShow();
         }
     }
 
-    // ------------------------------------------------------------------ navigation
+    @Override
+    protected void onPause() {
+        // the live screen has its own player: it must stop when another activity opens
+        if (overlay != null) {
+            overlay.onHide();
+        }
+        super.onPause();
+    }
+
+    @Override
+    public boolean dispatchKeyEvent(android.view.KeyEvent event) {
+        if (overlay instanceof LivePage && event.getAction() == android.view.KeyEvent.ACTION_DOWN
+                && event.getRepeatCount() == 0
+                && ((LivePage) overlay).handleKey(event.getKeyCode())) {
+            return true;
+        }
+        return super.dispatchKeyEvent(event);
+    }
+
+    // ------------------------------------------------------------------ pages
 
     private HomePage homePage() {
         if (homePage == null) {
@@ -97,8 +129,36 @@ public class HomeActivity extends BaseActivity {
         return live;
     }
 
+    private NewReleasesPage newReleasesPage() {
+        if (newReleases == null) {
+            newReleases = new NewReleasesPage(this);
+        }
+        return newReleases;
+    }
+
+    private WatchListPage watchListPage() {
+        if (watchList == null) {
+            watchList = new WatchListPage(this);
+        }
+        return watchList;
+    }
+
+    private SearchPage searchPage() {
+        if (search == null) {
+            search = new SearchPage(this);
+        }
+        return search;
+    }
+
+    private SettingsPage settingsPage() {
+        if (settings == null) {
+            settings = new SettingsPage(this);
+        }
+        return settings;
+    }
+
     private void show(Page page) {
-        closeDetail(false);
+        closeOverlay(false);
         if (current != page) {
             if (current != null) {
                 current.onHide();
@@ -110,60 +170,100 @@ public class HomeActivity extends BaseActivity {
         page.onShow();
     }
 
-    public void goHome() {
-        show(homePage());
-    }
-
-    public void openBrowse(int mode) {
-        show(browsePage(mode));
-    }
-
-    public void openSearch() {
-        if (search == null) {
-            search = new SearchPage(this);
-        }
-        show(search);
-    }
-
-    public void openSettings() {
-        if (settings == null) {
-            settings = new SettingsPage(this);
-        }
-        show(settings);
-    }
-
-    public void openProfiles() {
-        startActivityForResult(new Intent(this, ProfileActivity.class), REQUEST_PROFILE);
-    }
-
-    public void openSeries(Series s) {
-        if (detail != null) {
-            content.removeView(detail);
-        }
-        detail = new SeriesDetailPage(this, s);
+    private void openOverlay(Page page) {
+        closeOverlay(false);
+        overlay = page;
         if (current != null) {
             current.setVisibility(View.GONE);
         }
-        content.addView(detail, new FrameLayout.LayoutParams(MATCH, MATCH));
-        detail.onShow();
+        content.addView(page, new FrameLayout.LayoutParams(MATCH, MATCH));
+        page.onShow();
     }
 
+    /** Closes the detail overlay and shows the page that was underneath. */
     public void closeDetail() {
-        closeDetail(true);
+        closeOverlay(true);
     }
 
-    private void closeDetail(boolean refocus) {
-        if (detail == null) {
+    private void closeOverlay(boolean refocus) {
+        if (overlay == null) {
             return;
         }
-        content.removeView(detail);
-        detail = null;
+        overlay.onHide();
+        content.removeView(overlay);
+        overlay = null;
         if (current != null) {
             current.setVisibility(View.VISIBLE);
             if (refocus) {
                 current.onShow();
             }
         }
+    }
+
+    // ------------------------------------------------------------------ navigation
+
+    public void goHome() {
+        show(homePage());
+    }
+
+    /** Opens the section of the top bar. */
+    public void navigate(int section) {
+        switch (section) {
+            case TopBar.SECTION_TV:
+                show(browsePage(BrowsePage.MODE_LIVE));
+                break;
+            case TopBar.SECTION_MOVIES:
+                show(browsePage(BrowsePage.MODE_MOVIES));
+                break;
+            case TopBar.SECTION_SERIES:
+                show(browsePage(BrowsePage.MODE_SERIES));
+                break;
+            case TopBar.SECTION_NEW:
+                show(newReleasesPage());
+                break;
+            case TopBar.SECTION_WATCHLIST:
+                show(watchListPage());
+                break;
+            default:
+                goHome();
+                break;
+        }
+    }
+
+    public void openSearch() {
+        show(searchPage());
+    }
+
+    public void openSettings() {
+        show(settingsPage());
+    }
+
+    public void openProfiles() {
+        startActivityForResult(new Intent(this, ProfileActivity.class), REQUEST_PROFILE);
+    }
+
+    /** Opens the live screen of a channel (image 3) with the channels of one category. */
+    public void openLive(Stream channel, String categoryId) {
+        if (channel == null) {
+            return;
+        }
+        openOverlay(new LivePage(this, channel, categoryId));
+    }
+
+    /** Opens the details of a movie. */
+    public void openMovie(Stream movie) {
+        if (movie == null) {
+            return;
+        }
+        openOverlay(new MovieDetailPage(this, movie));
+    }
+
+    /** Opens the seasons / episodes of a series. */
+    public void openSeries(Series series) {
+        if (series == null) {
+            return;
+        }
+        openOverlay(new SeriesDetailPage(this, series));
     }
 
     // ------------------------------------------------------------------ playback
@@ -179,6 +279,155 @@ public class HomeActivity extends BaseActivity {
             return;
         }
         PlayerActivity.start(this, items, index, profileId);
+    }
+
+    public void playMovie(Stream movie) {
+        if (movie == null) {
+            return;
+        }
+        play(Collections.singletonList(movieMedia(movie)), 0);
+    }
+
+    /** Plays a series from the last watched episode (or from the first one). */
+    public void playSeries(final Series series) {
+        if (series == null) {
+            return;
+        }
+        Repository.get(this).seriesInfo(series.id, new Call<SeriesInfo>() {
+            public void onResult(SeriesInfo info) {
+                List<Media> playlist = new ArrayList<Media>();
+                for (Season season : info.seasons) {
+                    for (Episode episode : info.episodesOf(season.number)) {
+                        playlist.add(episodeMedia(series, episode));
+                    }
+                }
+                if (playlist.isEmpty()) {
+                    toast("Esta série ainda não tem episódios.");
+                    openSeries(series);
+                    return;
+                }
+                int start = 0;
+                for (History.Entry entry : History.load(HomeActivity.this, profileId)) {
+                    if (!"e".equals(entry.type) || entry.parentId != series.id) {
+                        continue;
+                    }
+                    for (int i = 0; i < playlist.size(); i++) {
+                        if (playlist.get(i).id == entry.id) {
+                            start = i;
+                            break;
+                        }
+                    }
+                    break;
+                }
+                play(playlist, start);
+            }
+
+            public void onError(String message) {
+                toast(message);
+                openSeries(series);
+            }
+        });
+    }
+
+    /** Plays one episode with the whole series as playlist (so "next" works). */
+    public void playEpisode(final Series series, final int episodeId) {
+        if (series == null) {
+            return;
+        }
+        Repository.get(this).seriesInfo(series.id, new Call<SeriesInfo>() {
+            public void onResult(SeriesInfo info) {
+                List<Media> playlist = new ArrayList<Media>();
+                int start = -1;
+                for (Season season : info.seasons) {
+                    for (Episode episode : info.episodesOf(season.number)) {
+                        if (episode.id == episodeId) {
+                            start = playlist.size();
+                        }
+                        playlist.add(episodeMedia(series, episode));
+                    }
+                }
+                if (playlist.isEmpty()) {
+                    toast("Esta série ainda não tem episódios.");
+                    return;
+                }
+                play(playlist, start < 0 ? 0 : start);
+            }
+
+            public void onError(String message) {
+                toast(message);
+            }
+        });
+    }
+
+    /** Replays an item of the history (movie, episode or channel). */
+    public void playEntry(final History.Entry entry) {
+        if (entry == null || entry.id == 0) {
+            return;
+        }
+        if ("l".equals(entry.type)) {
+            Repository.get(this).liveStreams(new Call<List<Stream>>() {
+                public void onResult(List<Stream> result) {
+                    Stream channel = findStream(result, entry.id);
+                    if (channel == null) {
+                        toast("Este canal não está mais disponível.");
+                        return;
+                    }
+                    openLive(channel, "");
+                }
+
+                public void onError(String message) {
+                    toast(message);
+                }
+            });
+        } else if ("m".equals(entry.type)) {
+            Repository.get(this).vodStreams(new Call<List<Stream>>() {
+                public void onResult(List<Stream> result) {
+                    Stream movie = findStream(result, entry.id);
+                    if (movie == null) {
+                        toast("Este filme não está mais disponível.");
+                        return;
+                    }
+                    playMovie(movie);
+                }
+
+                public void onError(String message) {
+                    toast(message);
+                }
+            });
+        } else if ("e".equals(entry.type)) {
+            Repository.get(this).series(new Call<List<Series>>() {
+                public void onResult(List<Series> result) {
+                    Series series = null;
+                    for (Series s : result) {
+                        if (s.id == entry.parentId) {
+                            series = s;
+                            break;
+                        }
+                    }
+                    if (series == null) {
+                        toast("Esta série não está mais disponível.");
+                        return;
+                    }
+                    playEpisode(series, entry.id);
+                }
+
+                public void onError(String message) {
+                    toast(message);
+                }
+            });
+        }
+    }
+
+    private static Stream findStream(List<Stream> list, int id) {
+        if (list == null) {
+            return null;
+        }
+        for (Stream s : list) {
+            if (s.id == id) {
+                return s;
+            }
+        }
+        return null;
     }
 
     public Media liveMedia(Stream s) {
@@ -230,6 +479,15 @@ public class HomeActivity extends BaseActivity {
     /** Drops every cached list so the pages reload from the server. */
     public void reloadAll() {
         Repository.get(this).invalidate();
+        profileChanged();
+        if (current != null) {
+            current.onShow();
+        }
+    }
+
+    private void profileChanged() {
+        // a detail screen belongs to the profile that opened it
+        closeOverlay(false);
         if (homePage != null) {
             homePage.onProfileChanged();
         }
@@ -241,6 +499,12 @@ public class HomeActivity extends BaseActivity {
         }
         if (seriesPage != null) {
             seriesPage.onProfileChanged();
+        }
+        if (newReleases != null) {
+            newReleases.onProfileChanged();
+        }
+        if (watchList != null) {
+            watchList.onProfileChanged();
         }
         if (search != null) {
             search.onProfileChanged();
@@ -264,24 +528,7 @@ public class HomeActivity extends BaseActivity {
         if (!id.equals(profileId)) {
             profileId = id;
             Repository.reset();
-            if (homePage != null) {
-                homePage.onProfileChanged();
-            }
-            if (live != null) {
-                live.onProfileChanged();
-            }
-            if (movies != null) {
-                movies.onProfileChanged();
-            }
-            if (seriesPage != null) {
-                seriesPage.onProfileChanged();
-            }
-            if (search != null) {
-                search.onProfileChanged();
-            }
-            if (settings != null) {
-                settings.onProfileChanged();
-            }
+            profileChanged();
         }
         if (current == null || current == settings) {
             goHome();
@@ -293,7 +540,7 @@ public class HomeActivity extends BaseActivity {
 
     @Override
     protected void onBack() {
-        if (detail != null) {
+        if (overlay != null) {
             closeDetail();
             return;
         }
@@ -329,6 +576,32 @@ public class HomeActivity extends BaseActivity {
 
             public void onError(String message) {
                 // Automatic check: stay silent when offline.
+            }
+        });
+    }
+
+    /** Bell button: checks GitHub now and tells the user what it found. */
+    public void showNotifications() {
+        toast("Verificando atualizações…");
+        UpdateChecker.check(new UpdateChecker.Callback() {
+            public void onResult(boolean available, String name, int code, String notes, String url) {
+                if (isFinishing()) {
+                    return;
+                }
+                if (available) {
+                    showUpdateDialog(name, notes, url);
+                } else {
+                    showDialog("Notificações", "Você está usando a versão mais recente ("
+                            + App.VERSION_NAME + ").", "OK", null, null);
+                }
+            }
+
+            public void onError(String message) {
+                if (isFinishing()) {
+                    return;
+                }
+                showDialog("Notificações", "Não foi possível verificar agora.\n\n" + message,
+                        "OK", null, null);
             }
         });
     }

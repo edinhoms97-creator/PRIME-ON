@@ -102,8 +102,8 @@ public class ProfileAdapter extends BaseAdapter {
             texts.addView(h.name);
             texts.addView(h.host);
 
-            h.active = Ui.label(context, "ATIVO", 9, Color.WHITE, true);
-            h.active.setBackground(Ui.shape(Ui.OK, 4, 0, 0));
+            h.active = Ui.label(context, "ATIVO", 9, Ui.TEXT_INVERSE, true);
+            h.active.setBackground(Ui.shape(Ui.ACCENT, 4, 0, 0));
             h.active.setPadding(Ui.px(6), Ui.px(2), Ui.px(6), Ui.px(2));
 
             h.content.addView(h.avatar);
@@ -128,14 +128,19 @@ public class ProfileAdapter extends BaseAdapter {
 
         Profile p = items.get(position);
         h.avatar.setText(p.initials());
+        int tone = Ui.color(p.color, Ui.ACCENT);
         GradientDrawable circle = new GradientDrawable();
         circle.setShape(GradientDrawable.OVAL);
-        circle.setColor(Ui.color(p.color, Ui.ACCENT));
+        circle.setColor(tone);
         h.avatar.setBackground(circle);
+        // black initials on the light avatars, white on the dark ones
+        int brightness = (Color.red(tone) * 299 + Color.green(tone) * 587
+                + Color.blue(tone) * 114) / 1000;
+        h.avatar.setTextColor(brightness > 140 ? Ui.TEXT_INVERSE : Ui.TEXT);
         h.name.setText(p.name);
         h.host.setText(p.shortHost());
         h.active.setVisibility(p.id.equals(activeId) ? View.VISIBLE : View.GONE);
-        h.content.setBackgroundColor(position == selected ? 0xFF20202A : 0x00000000);
+        h.content.setBackgroundColor(position == selected ? 0xFF1E1E1E : 0x00000000);
         h.border.setVisibility(View.GONE);
 
         final int index = position;

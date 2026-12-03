@@ -24,6 +24,8 @@ public class PosterAdapter extends BaseAdapter {
     private final List<PosterItem> items = new ArrayList<PosterItem>();
     private final OnClick listener;
     private int cardWidthPx;
+    private boolean showTags;
+    private int focusedPosition = -1;
 
     public PosterAdapter(Context context, OnClick listener) {
         this.context = context;
@@ -35,11 +37,25 @@ public class PosterAdapter extends BaseAdapter {
         if (list != null) {
             items.addAll(list);
         }
+        if (focusedPosition >= items.size()) {
+            focusedPosition = -1;
+        }
         notifyDataSetChanged();
     }
 
     public List<PosterItem> items() {
         return items;
+    }
+
+    /** Shows the "FILME / SÉRIE / CANAL" tag on poster cards (mixed grids). */
+    public void setShowTags(boolean show) {
+        showTags = show;
+        notifyDataSetChanged();
+    }
+
+    /** Position of the card that has (or last had) the D-pad focus, or -1. */
+    public int focusedPosition() {
+        return focusedPosition;
     }
 
     /** Width of one grid column in pixels (decides the card height). */
@@ -75,32 +91,60 @@ public class PosterAdapter extends BaseAdapter {
     }
 
     public View getView(int position, View convertView, ViewGroup parent) {
-        PosterItem item = items.get(position);
-        Cards.Card card;
-        int type = getItemViewType(position);
         if (convertView == null) {
-            card = type == TYPE_CHANNEL ? Cards.channel(context) : Cards.poster(context);
+            Cards.Card card = getItemViewType(position) == TYPE_CHANNEL
+                    ? Cards.channel(context) : Cards.poster(context);
             convertView = card.root;
             convertView.setTag(card);
-        } else {
-            card = (Cards.Card) convertView.getTag();
+        }
+        bind(convertView, position);
+        return convertView;
+    }
+
+    /**
+     * Rebinds the cards that are on screen (for instance after a Watch List change) without
+     * touching the scroll position or the focus.
+     */
+    public void refreshVisible(android.widget.GridView grid) {
+        if (grid == null) {
+            return;
+        }
+        int first = grid.getFirstVisiblePosition();
+        for (int i = 0; i < grid.getChildCount(); i++) {
+            int position = first + i;
+            View child = grid.getChildAt(i);
+            if (child != null && position >= 0 && position < items.size()) {
+                bind(child, position);
+            }
+        }
+    }
+
+    private void bind(View convertView, final int position) {
+        final PosterItem item = items.get(position);
+        Cards.Card card = (Cards.Card) convertView.getTag();
+        if (item.tag == null || item.tag.length() == 0) {
+            item.tag = showTags ? Items.tagOf(item) : "";
         }
         Cards.bind(card, item, cardWidthPx);
-        final PosterItem clicked = item;
         Cards.clickable(card, new View.OnClickListener() {
             public void onClick(View v) {
                 if (listener != null) {
-                    listener.onClick(clicked);
+                    listener.onClick(item);
                 }
             }
         }, new View.OnLongClickListener() {
             public boolean onLongClick(View v) {
                 if (listener != null) {
-                    listener.onLongClick(clicked);
+                    listener.onLongClick(item);
                 }
                 return true;
             }
+        }, new View.OnFocusChangeListener() {
+            public void onFocusChange(View v, boolean hasFocus) {
+                if (hasFocus) {
+                    focusedPosition = position;
+                }
+            }
         });
-        return convertView;
     }
 }

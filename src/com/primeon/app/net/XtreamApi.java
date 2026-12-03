@@ -3,7 +3,9 @@ package com.primeon.app.net;
 import com.primeon.app.App;
 import com.primeon.app.model.Category;
 import com.primeon.app.model.Episode;
+import com.primeon.app.model.MovieInfo;
 import com.primeon.app.model.Profile;
+import com.primeon.app.model.Programme;
 import com.primeon.app.model.Season;
 import com.primeon.app.model.Series;
 import com.primeon.app.model.SeriesInfo;
@@ -16,6 +18,8 @@ import org.json.JSONArray;
 import org.json.JSONException;
 import org.json.JSONObject;
 
+import android.util.Base64;
+
 import java.io.ByteArrayOutputStream;
 import java.io.IOException;
 import java.io.InputStream;
@@ -25,11 +29,13 @@ import java.net.SocketTimeoutException;
 import java.net.URL;
 import java.net.URLEncoder;
 import java.net.UnknownHostException;
+import java.text.SimpleDateFormat;
 import java.util.ArrayList;
 import java.util.Collections;
 import java.util.Comparator;
 import java.util.Iterator;
 import java.util.List;
+import java.util.Locale;
 import java.util.Map;
 import java.util.TreeMap;
 
@@ -46,6 +52,9 @@ public class XtreamApi {
     public static final String ACTION_SERIES_CATEGORIES = "get_series_categories";
     public static final String ACTION_SERIES = "get_series";
     public static final String ACTION_SERIES_INFO = "get_series_info";
+    public static final String ACTION_VOD_INFO = "get_vod_info";
+    public static final String ACTION_SHORT_EPG = "get_short_epg";
+    public static final String ACTION_SIMPLE_DATA_TABLE = "get_simple_data_table";
 
     private static final int CONNECT_TIMEOUT_MS = 15000;
     private static final int READ_TIMEOUT_MS = 40000;
@@ -238,6 +247,7 @@ public class XtreamApi {
             s.rating = Texts.rating(Json.str(o, "rating"));
             s.year = Texts.year(Json.str(o, "year"));
             s.added = Json.longer(o, "added", 0);
+            s.num = Json.integer(o, "num", 0);
             s.type = type;
             if (s.id != 0 && s.name.length() > 0) {
                 out.add(s);
@@ -246,7 +256,106 @@ public class XtreamApi {
         return out;
     }
 
-    /** Adult / protected categories are marked with the yellow key in the category panel. */
+    /** Details of one movie (get_vod_info). */
+    public static MovieInfo parseVodInfo(String json) throws JSONException {
+        JSONObject root = new JSONObject(json);
+        JSONObject meta = root.optJSONObject("info");
+        if (meta == null) {
+            meta = root;
+        }
+        MovieInfo info = new MovieInfo();
+        info.name = Json.str(meta, "name");
+        info.cover = Json.str(meta, "movie_image");
+        info.plot = Json.str(meta, "plot");
+        info.cast = Json.str(meta, "cast");
+        info.director = Json.str(meta, "director");
+        info.genre = Json.str(meta, "genre");
+        info.year = Texts.year(Json.str(meta, "releasedate"));
+        if (info.year.length() == 0) {
+            info.year = Texts.year(Json.str(meta, "releaseDate"));
+        }
+        info.rating = Texts.rating(Json.str(meta, "rating"));
+        info.country = Json.str(meta, "country");
+        info.duration = Json.str(meta, "duration");
+        info.durationSeconds = Json.longer(meta, "duration_secs", 0);
+        return info;
+    }
+
+    /**
+     * Programme guide of one channel (get_short_epg / get_simple_data_table). Titles and
+     * descriptions are base64 encoded by most panels; plain text is kept as it is.
+     */
+    public static List<Programme> parseEpg(String json) throws JSONException {
+        JSONObject root = new JSONObject(json);
+        JSONArray arr = root.optJSONArray("epg_listings");
+        List<Programme> out = new ArrayList<Programme>();
+        for (JSONObject o : Json.objects(arr)) {
+            Programme p = new Programme();
+            p.title = decode(Json.str(o, "title"));
+            p.description = decode(Json.str(o, "description"));
+            p.start = epochMillis(Json.longer(o, "start_timestamp", 0), Json.str(o, "start"));
+            p.stop = epochMillis(Json.longer(o, "stop_timestamp", 0), Json.str(o, "end"));
+            p.nowPlaying = "1".equals(Json.str(o, "now_playing"));
+            if (p.title.length() > 0 && p.stop > p.start) {
+                out.add(p);
+            }
+        }
+        Collections.sort(out, new Comparator<Programme>() {
+            public int compare(Programme a, Programme b) {
+                return a.start < b.start ? -1 : (a.start > b.start ? 1 : 0);
+            }
+        });
+        return out;
+    }
+
+    private static long epochMillis(long seconds, String text) {
+        if (seconds > 0) {
+            return seconds * 1000L;
+        }
+        if (text == null || text.length() == 0) {
+            return 0L;
+        }
+        try {
+            SimpleDateFormat format = new SimpleDateFormat("yyyy-MM-dd HH:mm:ss", Locale.US);
+            format.setLenient(true);
+            return format.parse(text.trim()).getTime();
+        } catch (Exception e) {
+            return 0L;
+        }
+    }
+
+    private static String decode(String raw) {
+        if (raw == null || raw.length() == 0) {
+            return "";
+        }
+        String s = raw.trim();
+        if (s.length() >= 4 && s.length() % 4 == 0 && s.matches("[A-Za-z0-9+/]+={0,2}")) {
+            try {
+                String text = new String(Base64.decode(s, Base64.DEFAULT), "UTF-8");
+                if (isPrintable(text)) {
+                    return text.trim();
+                }
+            } catch (Exception ignored) {
+                // not base64: keep the raw text
+            }
+        }
+        return s;
+    }
+
+    private static boolean isPrintable(String text) {
+        if (text.length() == 0) {
+            return false;
+        }
+        for (int i = 0; i < text.length(); i++) {
+            char c = text.charAt(i);
+            if (c == 0xFFFD || (c < 0x20 && c != '\n' && c != '\r' && c != '\t')) {
+                return false;
+            }
+        }
+        return true;
+    }
+
+    /** Adult / protected categories are marked with the key icon in the category panel. */
     public static boolean isAdultName(String name) {
         String n = Texts.fold(name);
         return n.contains("adult") || n.contains("xxx") || n.contains("+18") || n.contains("18+")

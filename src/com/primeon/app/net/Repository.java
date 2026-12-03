@@ -5,16 +5,18 @@ import android.os.Handler;
 import android.os.Looper;
 
 import com.primeon.app.model.Category;
+import com.primeon.app.model.MovieInfo;
 import com.primeon.app.model.Profile;
+import com.primeon.app.model.Programme;
 import com.primeon.app.model.ProfileStore;
 import com.primeon.app.model.Series;
 import com.primeon.app.model.SeriesInfo;
 import com.primeon.app.model.Stream;
 import com.primeon.app.model.UserInfo;
 
-import java.util.HashMap;
 import java.util.List;
 import java.util.Map;
+import java.util.concurrent.ConcurrentHashMap;
 import java.util.concurrent.ExecutorService;
 import java.util.concurrent.Executors;
 
@@ -47,7 +49,7 @@ public class Repository {
     private final Context context;
     private final Profile profile;
     private final XtreamApi api;
-    private final Map<String, Object> memory = new HashMap<String, Object>();
+    private final Map<String, Object> memory = new ConcurrentHashMap<String, Object>();
 
     public static synchronized Repository get(Context context) {
         Profile p = new ProfileStore(context).active();
@@ -179,6 +181,69 @@ public class Repository {
                 return XtreamApi.parseSeriesInfo(json);
             }
         }, cb);
+    }
+
+    /** Details of one movie (plot, cast, director, genre, duration). */
+    public void vodInfo(final int vodId, Callback<MovieInfo> cb) {
+        if (!ready(cb)) {
+            return;
+        }
+        load("vod_info_" + vodId, true, new Fetcher() {
+            public String fetch() throws Exception {
+                return api.fetch(api.actionUrl(XtreamApi.ACTION_VOD_INFO, "vod_id=" + vodId));
+            }
+        }, new Parser<MovieInfo>() {
+            public MovieInfo parse(String json) throws Exception {
+                return XtreamApi.parseVodInfo(json);
+            }
+        }, cb);
+    }
+
+    /**
+     * The current programme and the next ones of a live channel (small payload). Kept in
+     * memory only: the guide changes during the day and the list asks for many channels.
+     */
+    public void shortEpg(final int streamId, Callback<List<Programme>> cb) {
+        if (!ready(cb)) {
+            return;
+        }
+        load("short_epg_" + streamId, false, new Fetcher() {
+            public String fetch() throws Exception {
+                return api.fetch(api.actionUrl(XtreamApi.ACTION_SHORT_EPG, "stream_id=" + streamId));
+            }
+        }, new Parser<List<Programme>>() {
+            public List<Programme> parse(String json) throws Exception {
+                return XtreamApi.parseEpg(json);
+            }
+        }, cb);
+    }
+
+    /**
+     * Full programme guide of a channel. Falls back to the short guide when the server
+     * does not answer the full table.
+     */
+    public void epg(final int streamId, final Callback<List<Programme>> cb) {
+        if (!ready(cb)) {
+            return;
+        }
+        load("epg_" + streamId, true, new Fetcher() {
+            public String fetch() throws Exception {
+                return api.fetch(api.actionUrl(XtreamApi.ACTION_SIMPLE_DATA_TABLE,
+                        "stream_id=" + streamId));
+            }
+        }, new Parser<List<Programme>>() {
+            public List<Programme> parse(String json) throws Exception {
+                return XtreamApi.parseEpg(json);
+            }
+        }, new Callback<List<Programme>>() {
+            public void onResult(List<Programme> result) {
+                cb.onResult(result);
+            }
+
+            public void onError(String message) {
+                shortEpg(streamId, cb);
+            }
+        });
     }
 
     // ---------------------------------------------------------------- internals

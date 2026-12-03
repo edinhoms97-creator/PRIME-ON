@@ -19,11 +19,30 @@ Variáveis:
 `python3 tools/check_apk.py <apk>` confere que o resultado é um APK único e instalável
 (não um XAPK/APKS).
 
+## Interface (2.1.0)
+
+Preto, branco e cinza, sem cor. Navegação por controle (D-pad) e por toque.
+
+| Tela | O que faz |
+|---|---|
+| Home | Destaque com fundo em fade, fileiras de pôsteres (Em alta, Histórico, Recentes, Watch List, Filmes, Séries, Canais) |
+| TV | Lista de canais à esquerda, vídeo ao vivo e guia (AGORA / A SEGUIR) à direita |
+| Filmes / Séries | Painel de categorias, busca, grade de pôsteres com nota e progresso |
+| Detalhe | Sinopse, elenco, duração, Assistir, Watch List e listas de episódios / relacionados |
+| Novos & Recentes | Filtros Todos / Filmes / Séries, ordenados pelos mais novos |
+| Watch List | Tudo o que foi salvo, com remoção |
+| Busca | Campo de pesquisa com filtro por tipo |
+| Config | Perfil, reprodução, idioma, conteúdo adulto, arte em P&B, atualização |
+
 ## Chave de assinatura
 
 A chave fica em `.toolchain/keys/primeon.jks` (senha em `keystore.pass`) e **não** está no
 repositório. Toda versão precisa ser assinada com a mesma chave, senão quem já tem o app
 instalado não consegue atualizar.
+
+> A chave da versão 2.0.0 (200) foi perdida e não pode ser recuperada. A 2.1.0 (210) usa
+> uma chave nova, por isso quem tem a 2.0.0 instalada precisa **desinstalar** antes de
+> instalar a 2.1.0. Guarde `.toolchain/keys/` para as próximas versões.
 
 ## GitHub Actions
 

@@ -23,21 +23,17 @@ import java.util.List;
 
 /**
  * Config screen: the same shell as the catalogue (section rows on the left, options on the
- * right over the dark backdrop), so the settings share the dark visual language.
+ * right over the dark backdrop), so the settings share the monochrome visual language.
  */
-public class SettingsPage extends Page implements CategoryPanel.Listener {
+public class SettingsPage extends ShellPage {
 
     private static final String[] SECTIONS = {
             "PERFIL", "REPRODUÇÃO", "CATEGORIAS", "DADOS", "ATUALIZAÇÕES", "SOBRE"
     };
-    private static final int[] SECTION_ROWS = {6, 5, 1, 2, 3, 3};
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
-    private final FrameLayout body;
-    private final CategoryPanel sidebar;
-    private final ContentHeader header;
     private final LinearLayout rows;
     private final List<Category> categories = new ArrayList<Category>();
 
@@ -47,48 +43,23 @@ public class SettingsPage extends Page implements CategoryPanel.Listener {
     private int section;
 
     public SettingsPage(HomeActivity home) {
-        super(home);
-
-        body = new FrameLayout(home);
-        addView(body, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        LinearLayout row = Ui.row(home);
-        row.setGravity(Gravity.TOP);
-        body.addView(row, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        sidebar = new CategoryPanel(home, "CONFIG", false, this);
-        row.addView(sidebar, Ui.lp(Ui.px(CategoryPanel.WIDTH), MATCH));
-
-        FrameLayout right = new FrameLayout(home);
-        row.addView(right, Ui.lp(0, MATCH, 1f));
-        right.addView(Backdrop.view(home), new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        LinearLayout content = Ui.column(home);
-        right.addView(content, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        header = new ContentHeader(home, "Config", IconDrawable.GEAR, null);
+        super(home, TopBar.SECTION_NONE, "Config", false);
         header.setMenuVisible(false);
-        content.addView(header, Ui.lp(MATCH, Ui.px(ContentHeader.HEIGHT)));
+        header.setSearchVisible(false);
 
         ScrollView scroll = new ScrollView(home);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setClipToPadding(false);
-        scroll.setPadding(Ui.px(8), 0, Ui.px(7.5f), Ui.px(8));
+        scroll.setPadding(Ui.px(3), 0, Ui.px(5.4f), Ui.px(8));
         rows = Ui.column(home);
         rows.setFocusable(false);
         scroll.addView(rows, new FrameLayout.LayoutParams(MATCH, WRAP));
         content.addView(scroll, Ui.lp(MATCH, 0, 1f));
 
         for (int i = 0; i < SECTIONS.length; i++) {
-            Category c = new Category(String.valueOf(i), SECTIONS[i]);
-            c.count = SECTION_ROWS[i];
-            categories.add(c);
+            categories.add(new Category(String.valueOf(i), SECTIONS[i]));
         }
         sidebar.setCategories(categories);
-    }
-
-    protected FrameLayout body() {
-        return body;
     }
 
     public void onShow() {
@@ -111,14 +82,6 @@ public class SettingsPage extends Page implements CategoryPanel.Listener {
         render();
     }
 
-    public void onBackPressed() {
-        home.goHome();
-    }
-
-    public void onClosePressed() {
-        home.goHome();
-    }
-
     // ------------------------------------------------------------------ rows
 
     private void addRow(String label, String value, String description,
@@ -126,16 +89,16 @@ public class SettingsPage extends Page implements CategoryPanel.Listener {
         LinearLayout card = Ui.column(home);
         card.setPadding(Ui.px(10), Ui.px(6), Ui.px(10), Ui.px(6));
         LinearLayout line = Ui.row(home);
-        TextView labelView = Ui.label(home, label, 10.5f, Ui.TEXT, false);
+        TextView labelView = Ui.label(home, label, 9.6f, Ui.TEXT, false);
         line.addView(labelView, Ui.lp(0, WRAP, 1f));
-        TextView valueView = Ui.label(home, value, 10f, Ui.TEXT_DIM, false);
+        TextView valueView = Ui.label(home, value, 9.2f, Ui.TEXT_DIM, false);
         valueView.setGravity(Gravity.END | Gravity.CENTER_VERTICAL);
         LinearLayout.LayoutParams valueParams = Ui.lp(WRAP, WRAP);
         valueParams.leftMargin = Ui.px(10);
         line.addView(valueView, valueParams);
         card.addView(line, Ui.lp(MATCH, WRAP));
         if (description != null && description.length() > 0) {
-            TextView descriptionView = Ui.label(home, description, 8.2f, Ui.TEXT_FAINT, false);
+            TextView descriptionView = Ui.label(home, description, 7.6f, Ui.TEXT_FAINT, false);
             Ui.ellipsize(descriptionView, 2);
             LinearLayout.LayoutParams descriptionParams = Ui.lp(MATCH, WRAP);
             descriptionParams.topMargin = Ui.px(3);
@@ -312,6 +275,13 @@ public class SettingsPage extends Page implements CategoryPanel.Listener {
                                 });
                     }
                 });
+        addRow("Arte em tons de cinza", onOff(Settings.grayArt(home)),
+                "Mostra pôsteres, logos e fundos em preto e branco", new View.OnClickListener() {
+                    public void onClick(View v) {
+                        Settings.setGrayArt(home, !Settings.grayArt(home));
+                        render();
+                    }
+                });
     }
 
     private void renderCategories() {
@@ -341,16 +311,16 @@ public class SettingsPage extends Page implements CategoryPanel.Listener {
                                 });
                     }
                 });
-        addRow("Limpar favoritos", "Apagar", "Remove todos os favoritos deste perfil",
+        addRow("Limpar Watch List", "Apagar", "Remove todos os itens salvos deste perfil",
                 new View.OnClickListener() {
                     public void onClick(View v) {
-                        home.showDialog("Limpar favoritos",
-                                "Todos os favoritos deste perfil serão apagados.", "APAGAR",
+                        home.showDialog("Limpar Watch List",
+                                "Todos os itens da Watch List deste perfil serão apagados.", "APAGAR",
                                 "CANCELAR", new View.OnClickListener() {
                                     public void onClick(View v2) {
-                                        History.clearFavorites(home, home.profileId());
+                                        History.clearWatchList(home, home.profileId());
                                         home.reloadAll();
-                                        toast("Favoritos apagados.");
+                                        toast("Watch List apagada.");
                                     }
                                 });
                     }
@@ -360,21 +330,7 @@ public class SettingsPage extends Page implements CategoryPanel.Listener {
     private void renderUpdates() {
         addRow("Verificar atualizações", "Agora", null, new View.OnClickListener() {
             public void onClick(View v) {
-                toast("Verificando atualizações…");
-                UpdateChecker.check(new UpdateChecker.Callback() {
-                    public void onResult(boolean available, String name, int code, String notes,
-                                          String url) {
-                        if (available) {
-                            home.showUpdateDialog(name, notes, url);
-                        } else {
-                            toast("Você está na versão mais recente.");
-                        }
-                    }
-
-                    public void onError(String message) {
-                        toast("Não foi possível verificar: " + message);
-                    }
-                });
+                home.showNotifications();
             }
         });
         addRow("Verificação automática", onOff(Settings.autoUpdate(home)),
@@ -402,5 +358,13 @@ public class SettingsPage extends Page implements CategoryPanel.Listener {
                 UpdateChecker.open(home, App.RELEASES_URL);
             }
         });
+    }
+
+    // ------------------------------------------------------------------ grid callbacks
+
+    public void onClick(PosterItem item) {
+    }
+
+    public void onLongClick(PosterItem item) {
     }
 }

@@ -45,6 +45,18 @@ public class IconDrawable extends Drawable {
     public static final int LIST = 30;
     public static final int CHEVRON_RIGHT = 31;
     public static final int REFRESH = 32;
+    public static final int BELL = 33;
+    public static final int INFO = 34;
+    public static final int STAR = 35;
+    public static final int CLOCK = 36;
+    public static final int FULLSCREEN = 37;
+    public static final int BOOKMARK = 38;
+    public static final int BOOKMARK_FILLED = 39;
+    public static final int CHEVRON_LEFT = 40;
+    public static final int CHEVRON_DOWN = 41;
+    public static final int CHEVRON_UP = 42;
+    public static final int GRID = 43;
+    public static final int FILTER = 44;
 
     private final int kind;
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -265,6 +277,64 @@ public class IconDrawable extends Drawable {
             case REFRESH:
                 canvas.drawArc(new android.graphics.RectF(4f, 4f, 20f, 20f), -50f, 290f, false, stroke);
                 open(canvas, 13f, 2.5f, 17.5f, 5f, 13.5f, 9f);
+                break;
+            case BELL: {
+                Path bell = new Path();
+                bell.moveTo(5f, 17f);
+                bell.lineTo(19f, 17f);
+                bell.cubicTo(17.5f, 15f, 17f, 13f, 17f, 10f);
+                bell.cubicTo(17f, 6.5f, 14.8f, 4.5f, 12f, 4.5f);
+                bell.cubicTo(9.2f, 4.5f, 7f, 6.5f, 7f, 10f);
+                bell.cubicTo(7f, 13f, 6.5f, 15f, 5f, 17f);
+                bell.close();
+                canvas.drawPath(bell, stroke);
+                line(canvas, 10.5f, 20f, 13.5f, 20f);
+                break;
+            }
+            case INFO:
+                canvas.drawCircle(12f, 12f, 9f, stroke);
+                line(canvas, 12f, 11f, 12f, 16.5f);
+                canvas.drawCircle(12f, 7.8f, 1.1f, fill);
+                break;
+            case STAR:
+                poly(canvas, fill, 12f, 2.5f, 14.9f, 8.6f, 21.5f, 9.4f, 16.5f, 13.9f, 17.9f, 20.6f,
+                        12f, 17.2f, 6.1f, 20.6f, 7.5f, 13.9f, 2.5f, 9.4f, 9.1f, 8.6f);
+                break;
+            case CLOCK:
+                canvas.drawCircle(12f, 12f, 9f, stroke);
+                line(canvas, 12f, 7f, 12f, 12f);
+                line(canvas, 12f, 12f, 15.5f, 14f);
+                break;
+            case FULLSCREEN:
+                open(canvas, 4f, 9f, 4f, 4f, 9f, 4f);
+                open(canvas, 15f, 4f, 20f, 4f, 20f, 9f);
+                open(canvas, 20f, 15f, 20f, 20f, 15f, 20f);
+                open(canvas, 9f, 20f, 4f, 20f, 4f, 15f);
+                break;
+            case BOOKMARK:
+            case BOOKMARK_FILLED:
+                poly(canvas, kind == BOOKMARK ? stroke : fill,
+                        6f, 3.5f, 18f, 3.5f, 18f, 20.5f, 12f, 16f, 6f, 20.5f);
+                break;
+            case CHEVRON_LEFT:
+                open(canvas, 15f, 5f, 8f, 12f, 15f, 19f);
+                break;
+            case CHEVRON_DOWN:
+                open(canvas, 5f, 9f, 12f, 16f, 19f, 9f);
+                break;
+            case CHEVRON_UP:
+                open(canvas, 5f, 15f, 12f, 8f, 19f, 15f);
+                break;
+            case GRID:
+                canvas.drawRoundRect(3.5f, 3.5f, 10.5f, 10.5f, 1.2f, 1.2f, stroke);
+                canvas.drawRoundRect(13.5f, 3.5f, 20.5f, 10.5f, 1.2f, 1.2f, stroke);
+                canvas.drawRoundRect(3.5f, 13.5f, 10.5f, 20.5f, 1.2f, 1.2f, stroke);
+                canvas.drawRoundRect(13.5f, 13.5f, 20.5f, 20.5f, 1.2f, 1.2f, stroke);
+                break;
+            case FILTER:
+                line(canvas, 4f, 7f, 20f, 7f);
+                line(canvas, 7f, 12f, 17f, 12f);
+                line(canvas, 10f, 17f, 14f, 17f);
                 break;
             case PLAY:
             default:

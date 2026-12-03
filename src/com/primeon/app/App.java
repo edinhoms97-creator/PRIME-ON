@@ -12,7 +12,8 @@ public final class App {
     public static final String KEY_ACTIVE = "active_profile";
     public static final String KEY_UPDATE_URL = "update_url";
     public static final String KEY_SECTION = "section";
-    public static final String KEY_FAVORITES = "favorites_";
+    /** Stored key of the Watch List (the old name is kept so saved lists keep working). */
+    public static final String KEY_WATCH_LIST = "favorites_";
     public static final String KEY_HISTORY = "history_";
     public static final String KEY_LAST_UPDATE_CHECK = "last_update_check";
 
@@ -20,8 +21,8 @@ public final class App {
     public static final long UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
 
     /** Keep in sync with apktool.yml (versionCode / versionName). */
-    public static final int VERSION_CODE = 200;
-    public static final String VERSION_NAME = "2.0.0";
+    public static final int VERSION_CODE = 210;
+    public static final String VERSION_NAME = "2.1.0";
 
     public static final String USER_AGENT = "PRIME ON/" + VERSION_NAME + " (Android)";
 

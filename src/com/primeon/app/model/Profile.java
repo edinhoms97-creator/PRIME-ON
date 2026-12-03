@@ -15,7 +15,7 @@ public class Profile {
     public String host = "";
     public String username = "";
     public String password = "";
-    public String color = "#1F3BFF";
+    public String color = "#8C8C8C";
     public long createdAt = System.currentTimeMillis();
 
     public JSONObject toJson() {
@@ -46,7 +46,7 @@ public class Profile {
         p.password = Json.str(o, "password");
         p.color = Json.str(o, "color");
         if (p.color.length() == 0) {
-            p.color = "#1F3BFF";
+            p.color = "#8C8C8C";
         }
         p.createdAt = Json.longer(o, "createdAt", System.currentTimeMillis());
         return p;

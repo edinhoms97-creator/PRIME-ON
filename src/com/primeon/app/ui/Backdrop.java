@@ -18,7 +18,7 @@ import java.util.Random;
 /**
  * Procedural dark "smoke" backdrop used behind the channel / catalogue / settings grids
  * (the reference screens show a dark smoky image with faint lightning). Everything is
- * generated once at runtime, so the app ships no image asset for it.
+ * generated once at runtime in neutral grays, so the app ships no image asset for it.
  */
 public final class Backdrop {
 
@@ -36,7 +36,7 @@ public final class Backdrop {
         }
         Bitmap bitmap = Bitmap.createBitmap(WIDTH, HEIGHT, Bitmap.Config.ARGB_8888);
         Canvas canvas = new Canvas(bitmap);
-        canvas.drawColor(0xFF07070A);
+        canvas.drawColor(0xFF060606);
 
         Random random = new Random(0x51ED270BL);
         Paint paint = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -50,8 +50,8 @@ public final class Backdrop {
             int alpha = 22 + random.nextInt(40);
             paint.setShader(new RadialGradient(cx, cy, radius,
                     new int[]{
-                            Color.argb(alpha, grey, grey, grey + 6),
-                            Color.argb(alpha / 2, grey / 2, grey / 2, grey / 2 + 3),
+                            Color.argb(alpha, grey, grey, grey),
+                            Color.argb(alpha / 2, grey / 2, grey / 2, grey / 2),
                             0x00000000
                     },
                     new float[]{0f, 0.55f, 1f}, Shader.TileMode.CLAMP));
@@ -79,7 +79,7 @@ public final class Backdrop {
                     path.lineTo(x, y);
                 }
             }
-            paint.setColor(Color.argb(26 + random.nextInt(34), 176, 180, 196));
+            paint.setColor(Color.argb(22 + random.nextInt(30), 176, 176, 176));
             canvas.drawPath(path, paint);
         }
 

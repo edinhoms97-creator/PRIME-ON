@@ -28,8 +28,9 @@ public class ProfileActivity extends BaseActivity {
 
     public static final String EXTRA_FIRST_RUN = "first_run";
 
-    private static final String[] COLORS = {"#1F3BFF", "#E53935", "#43A047", "#FB8C00",
-            "#8E24AA", "#00ACC1", "#F06292", "#6D4C41"};
+    /** Avatar tones: grays only, so the profile list stays black, white and gray. */
+    private static final String[] COLORS = {"#FFFFFF", "#D0D0D0", "#A8A8A8", "#8C8C8C",
+            "#6E6E6E", "#555555", "#B8B8B8", "#3A3A3A"};
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -43,9 +44,9 @@ public class ProfileActivity extends BaseActivity {
     private EditText passField;
     private TextView formTitle;
     private TextView statusView;
-    private TextView useButton;
-    private TextView deleteButton;
-    private TextView testButton;
+    private FrameLayout useButton;
+    private FrameLayout deleteButton;
+    private FrameLayout testButton;
     private Profile editing;
     private boolean firstRun;
     private String activeId = "";
@@ -91,7 +92,7 @@ public class ProfileActivity extends BaseActivity {
         list.setVerticalScrollBarEnabled(false);
         left.addView(list, Ui.lp(MATCH, 0, 1f));
 
-        TextView newButton = Ui.button(this, "NOVO PERFIL", Ui.ACCENT, new View.OnClickListener() {
+        FrameLayout newButton = Ui.button(this, "NOVO PERFIL", true, new View.OnClickListener() {
             public void onClick(View v) {
                 newProfile();
             }
@@ -100,7 +101,7 @@ public class ProfileActivity extends BaseActivity {
         newParams.topMargin = Ui.px(8);
         left.addView(newButton, newParams);
 
-        TextView updateButton = Ui.button(this, "VERIFICAR ATUALIZAÇÕES", 0xFF3A3A44,
+        FrameLayout updateButton = Ui.button(this, "VERIFICAR ATUALIZAÇÕES", false,
                 new View.OnClickListener() {
                     public void onClick(View v) {
                         checkForUpdates();
@@ -137,13 +138,13 @@ public class ProfileActivity extends BaseActivity {
         buttonsParams.topMargin = Ui.px(10);
         form.addView(buttons, buttonsParams);
 
-        buttons.addView(Ui.button(this, "SALVAR", Ui.ACCENT, new View.OnClickListener() {
+        buttons.addView(Ui.button(this, "SALVAR", true, new View.OnClickListener() {
             public void onClick(View v) {
                 save();
             }
         }), Ui.lp(WRAP, WRAP));
 
-        testButton = Ui.button(this, "TESTAR", 0xFF3A3A44, new View.OnClickListener() {
+        testButton = Ui.button(this, "TESTAR", false, new View.OnClickListener() {
             public void onClick(View v) {
                 test();
             }
@@ -152,7 +153,7 @@ public class ProfileActivity extends BaseActivity {
         testParams.leftMargin = Ui.px(6);
         buttons.addView(testButton, testParams);
 
-        useButton = Ui.button(this, "USAR ESTE PERFIL", Ui.OK, new View.OnClickListener() {
+        useButton = Ui.button(this, "USAR ESTE PERFIL", false, new View.OnClickListener() {
             public void onClick(View v) {
                 use();
             }
@@ -161,7 +162,7 @@ public class ProfileActivity extends BaseActivity {
         useParams.leftMargin = Ui.px(6);
         buttons.addView(useButton, useParams);
 
-        deleteButton = Ui.button(this, "EXCLUIR", Ui.DANGER, new View.OnClickListener() {
+        deleteButton = Ui.button(this, "EXCLUIR", false, new View.OnClickListener() {
             public void onClick(View v) {
                 confirmDelete();
             }
@@ -222,11 +223,10 @@ public class ProfileActivity extends BaseActivity {
 
         EditText field = new EditText(this);
         field.setHint(hint);
-        field.setHintTextColor(Ui.TEXT_FAINT);
-        field.setTextColor(Ui.TEXT);
-        field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(12));
+        Ui.styleInput(field);
+        field.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(11));
         field.setSingleLine(true);
-        field.setBackground(Ui.shape(Ui.FIELD, 6, 0, 0));
+        field.setBackground(Ui.shape(Ui.FIELD, 4, Ui.LINE, 0.6f));
         field.setPadding(Ui.px(10), 0, Ui.px(10), 0);
         LinearLayout.LayoutParams params = Ui.lp(MATCH, Ui.px(32));
         params.bottomMargin = Ui.px(6);
@@ -400,7 +400,7 @@ public class ProfileActivity extends BaseActivity {
                 runOnUiThread(new Runnable() {
                     public void run() {
                         testButton.setEnabled(true);
-                        statusView.setTextColor(success ? Ui.OK : Ui.DANGER);
+                        statusView.setTextColor(success ? Ui.TEXT : Ui.TEXT_FAINT);
                         statusView.setText(text);
                     }
                 });
