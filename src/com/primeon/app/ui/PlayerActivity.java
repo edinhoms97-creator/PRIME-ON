@@ -12,6 +12,7 @@ import android.os.Bundle;
 import android.os.Handler;
 import android.view.Gravity;
 import android.view.KeyEvent;
+import android.view.MotionEvent;
 import android.view.View;
 import android.view.ViewGroup;
 import android.view.WindowManager;
@@ -168,6 +169,12 @@ public class PlayerActivity extends BaseActivity {
     private ImageView prevIcon;
     private ImageView nextIcon;
     private ImageView favIcon;
+    private View prevButton;
+    private View nextButton;
+    private View back10Button;
+    private View fwd10Button;
+    private View favButton;
+    private FrameLayout bigPlay;
     private LinearLayout timeRow;
     private LinearLayout liveRow;
     private LinearLayout optionsPanel;
@@ -650,6 +657,19 @@ public class PlayerActivity extends BaseActivity {
         });
         frame.addView(touchLayer, new FrameLayout.LayoutParams(MATCH, MATCH));
 
+        // big play button, shown in the middle of the picture while the video is paused
+        bigPlay = new FrameLayout(this);
+        ImageView bigGlyph = new ImageView(this);
+        bigGlyph.setImageDrawable(new IconDrawable(IconDrawable.PLAY, Color.WHITE, 0));
+        bigGlyph.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        bigGlyph.setPadding(Ui.px(11), Ui.px(11), Ui.px(11), Ui.px(11));
+        bigPlay.addView(bigGlyph, new FrameLayout.LayoutParams(MATCH, MATCH));
+        bigPlay.setBackground(Ui.shape(0xAA000000, 21f, Color.WHITE, 1f));
+        bigPlay.setVisibility(View.GONE);
+        FrameLayout.LayoutParams bigParams = new FrameLayout.LayoutParams(Ui.px(42), Ui.px(42));
+        bigParams.gravity = Gravity.CENTER;
+        frame.addView(bigPlay, bigParams);
+
         // buffering / reconnect indicator
         bufferBox = Ui.column(this);
         bufferBox.setGravity(Gravity.CENTER);
@@ -665,23 +685,43 @@ public class PlayerActivity extends BaseActivity {
         bufferParams.gravity = Gravity.CENTER;
         frame.addView(bufferBox, bufferParams);
 
-        // top bar: title, subtitle, live badge
+        // top bar: back button, title, subtitle, live badge
         topBar = Ui.column(this);
-        topBar.setBackground(Backdrop.fadeTop(205));
-        topBar.setPadding(Ui.px(14), Ui.px(10), Ui.px(14), Ui.px(20));
+        topBar.setBackground(Ui.overlay(new int[]{0xDD000000, 0x00000000},
+                new float[]{0f, 1f}, false, false));
+        topBar.setPadding(Ui.px(13), Ui.px(10), Ui.px(13), Ui.px(20));
         LinearLayout titleRow = Ui.row(this);
+        titleRow.addView(controlButton(IconDrawable.CHEVRON_LEFT, new View.OnClickListener() {
+            public void onClick(View v) {
+                finish();
+            }
+        }), Ui.lp(Ui.px(22), Ui.px(22)));
         LinearLayout titles = Ui.column(this);
-        titleView = Ui.label(this, "", 13, Color.WHITE, true);
+        LinearLayout.LayoutParams titlesParams = Ui.lp(0, WRAP, 1f);
+        titlesParams.leftMargin = Ui.px(8);
+        titleRow.addView(titles, titlesParams);
+        titleView = Ui.text(this, "", 12f, Color.WHITE, Ui.inter(700));
         Ui.ellipsize(titleView, 1);
         titles.addView(titleView, Ui.lp(MATCH, WRAP));
-        subtitleView = Ui.label(this, "", 9, Ui.TEXT_DIM, false);
+        subtitleView = Ui.text(this, "", 6.5f, 0xFFBBBBBB, Ui.inter(400));
         Ui.ellipsize(subtitleView, 1);
-        titles.addView(subtitleView, Ui.lp(MATCH, WRAP));
-        titleRow.addView(titles, Ui.lp(0, WRAP, 1f));
-        liveBadge = Ui.caps(this, "AO VIVO", 7, Ui.TEXT_INVERSE, true, 0.1f);
-        liveBadge.setBackground(Ui.shape(Ui.ACCENT, 3, 0, 0));
-        liveBadge.setPadding(Ui.px(5), Ui.px(2), Ui.px(5), Ui.px(2));
-        titleRow.addView(liveBadge, Ui.lp(WRAP, WRAP));
+        LinearLayout.LayoutParams subtitleParams = Ui.lp(MATCH, WRAP);
+        subtitleParams.topMargin = Ui.px(1);
+        titles.addView(subtitleView, subtitleParams);
+        liveBadge = Ui.text(this, "AO VIVO", 6f, Color.BLACK, Ui.inter(800));
+        liveBadge.setLetterSpacing(0.05f);
+        liveBadge.setBackground(Ui.shape(Ui.ACCENT, 20, 0, 0));
+        liveBadge.setPadding(Ui.px(6), Ui.px(2.5f), Ui.px(6), Ui.px(2.5f));
+        liveBadge.setSingleLine(true);
+        liveBadge.setGravity(Gravity.CENTER);
+        GradientDrawable liveDot = Ui.circle(Color.BLACK);
+        int liveDotSize = Ui.px(3.5f);
+        liveDot.setBounds(0, 0, liveDotSize, liveDotSize);
+        liveBadge.setCompoundDrawables(liveDot, null, null, null);
+        liveBadge.setCompoundDrawablePadding(Ui.px(3.5f));
+        LinearLayout.LayoutParams badgeParams = Ui.lp(WRAP, WRAP);
+        badgeParams.rightMargin = Ui.px(28);
+        titleRow.addView(liveBadge, badgeParams);
         topBar.addView(titleRow, Ui.lp(MATCH, WRAP));
         FrameLayout.LayoutParams topParams = new FrameLayout.LayoutParams(MATCH, WRAP);
         topParams.gravity = Gravity.TOP;
@@ -689,25 +729,26 @@ public class PlayerActivity extends BaseActivity {
 
         // bottom bar: progress (VOD) or channel position (live) + buttons
         bottomBar = Ui.column(this);
-        bottomBar.setBackground(Backdrop.fadeBottom(220));
+        bottomBar.setBackground(Ui.overlay(new int[]{0xEE000000, 0x00000000},
+                new float[]{0f, 1f}, false, true));
         bottomBar.setGravity(Gravity.BOTTOM);
-        bottomBar.setPadding(Ui.px(14), Ui.px(18), Ui.px(14), Ui.px(8));
+        bottomBar.setPadding(Ui.px(13), Ui.px(25), Ui.px(13), Ui.px(10));
 
         timeRow = Ui.row(this);
-        positionView = Ui.label(this, "0:00", 8.5f, Color.WHITE, false);
-        timeRow.addView(positionView, Ui.lp(Ui.px(34), WRAP));
+        positionView = Ui.text(this, "0:00", 6.5f, 0xFFDDDDDD, Ui.inter(400));
+        timeRow.addView(positionView, Ui.lp(Ui.px(20), WRAP));
         seekBar = new SeekBar(this);
         seekBar.setMax(1000);
         seekBar.setFocusable(false);
         seekBar.setPadding(0, 0, 0, 0);
-        GradientDrawable back = Ui.shape(0x55FFFFFF, 1, 0, 0);
-        GradientDrawable front = Ui.shape(Color.WHITE, 1, 0, 0);
+        GradientDrawable back = Ui.shape(0x38FFFFFF, 1.25f, 0, 0);
+        GradientDrawable front = Ui.shape(Color.WHITE, 1.25f, 0, 0);
         LayerDrawable layers = new LayerDrawable(new Drawable[]{back, front});
         layers.setId(0, android.R.id.background);
         layers.setId(1, android.R.id.progress);
         seekBar.setProgressDrawable(layers);
         GradientDrawable thumb = Ui.circle(Color.WHITE);
-        thumb.setSize(Ui.px(9), Ui.px(9));
+        thumb.setSize(Ui.px(7.5f), Ui.px(7.5f));
         seekBar.setThumb(thumb);
         seekBar.setOnSeekBarChangeListener(new SeekBar.OnSeekBarChangeListener() {
             public void onProgressChanged(SeekBar bar, final int progress, boolean fromUser) {
@@ -749,28 +790,31 @@ public class PlayerActivity extends BaseActivity {
                 });
             }
         });
-        timeRow.addView(seekBar, Ui.lp(0, Ui.px(14), 1f));
-        durationView = Ui.label(this, "0:00", 8.5f, Ui.TEXT_DIM, false);
+        LinearLayout.LayoutParams seekParams = Ui.lp(0, Ui.px(14), 1f);
+        seekParams.leftMargin = Ui.px(7);
+        seekParams.rightMargin = Ui.px(7);
+        timeRow.addView(seekBar, seekParams);
+        durationView = Ui.text(this, "0:00", 6.5f, 0xFFDDDDDD, Ui.inter(400));
         durationView.setGravity(Gravity.END);
-        timeRow.addView(durationView, Ui.lp(Ui.px(34), WRAP));
-        LinearLayout.LayoutParams timeParams = Ui.lp(MATCH, Ui.px(16));
-        timeParams.bottomMargin = Ui.px(4);
+        timeRow.addView(durationView, Ui.lp(Ui.px(20), WRAP));
+        LinearLayout.LayoutParams timeParams = Ui.lp(MATCH, Ui.px(14));
         bottomBar.addView(timeRow, timeParams);
 
         liveRow = Ui.row(this);
-        TextView liveText = Ui.caps(this, "AO VIVO", 8.5f, Ui.TEXT, true, 0.1f);
+        TextView liveText = Ui.caps(this, "AO VIVO", 6f, Ui.TEXT, true, 0.05f);
         liveRow.addView(liveText, Ui.lp(WRAP, WRAP));
-        channelPosition = Ui.label(this, "", 8.5f, Ui.TEXT_DIM, false);
+        channelPosition = Ui.text(this, "", 6.5f, 0xFFBBBBBB, Ui.inter(400));
         LinearLayout.LayoutParams channelParams = Ui.lp(0, WRAP, 1f);
         channelParams.leftMargin = Ui.px(8);
         channelPosition.setLayoutParams(channelParams);
         liveRow.addView(channelPosition);
-        LinearLayout.LayoutParams liveParams = Ui.lp(MATCH, Ui.px(16));
-        liveParams.bottomMargin = Ui.px(4);
+        LinearLayout.LayoutParams liveParams = Ui.lp(MATCH, Ui.px(14));
+        liveParams.bottomMargin = Ui.px(2);
         bottomBar.addView(liveRow, liveParams);
 
+        // transport on the left, list actions on the right (44px round buttons)
         LinearLayout buttons = Ui.row(this);
-        LinearLayout prev = controlButton(IconDrawable.PREV, null, new View.OnClickListener() {
+        prevButton = controlButton(IconDrawable.PREV, new View.OnClickListener() {
             public void onClick(View v) {
                 safe(new Runnable() {
                     public void run() {
@@ -779,9 +823,19 @@ public class PlayerActivity extends BaseActivity {
                 });
             }
         });
-        prevIcon = (ImageView) prev.getChildAt(0);
-        buttons.addView(prev, Ui.lp(WRAP, Ui.px(30)));
-        LinearLayout play = controlButton(IconDrawable.PLAY, null, new View.OnClickListener() {
+        prevIcon = (ImageView) ((FrameLayout) prevButton).getChildAt(0);
+        buttons.addView(prevButton, Ui.lp(Ui.px(22), Ui.px(22)));
+        back10Button = controlButton(IconDrawable.REWIND, new View.OnClickListener() {
+            public void onClick(View v) {
+                safe(new Runnable() {
+                    public void run() {
+                        seekBy(-SEEK_MS);
+                    }
+                });
+            }
+        });
+        buttons.addView(back10Button, Ui.lp(Ui.px(22), Ui.px(22)));
+        FrameLayout play = controlButton(IconDrawable.PLAY, new View.OnClickListener() {
             public void onClick(View v) {
                 safe(new Runnable() {
                     public void run() {
@@ -791,10 +845,18 @@ public class PlayerActivity extends BaseActivity {
             }
         });
         playIcon = (ImageView) play.getChildAt(0);
-        LinearLayout.LayoutParams playParams = Ui.lp(WRAP, Ui.px(30));
-        playParams.leftMargin = Ui.px(4);
-        buttons.addView(play, playParams);
-        LinearLayout next = controlButton(IconDrawable.NEXT, null, new View.OnClickListener() {
+        buttons.addView(play, Ui.lp(Ui.px(22), Ui.px(22)));
+        fwd10Button = controlButton(IconDrawable.FORWARD, new View.OnClickListener() {
+            public void onClick(View v) {
+                safe(new Runnable() {
+                    public void run() {
+                        seekBy(SEEK_MS);
+                    }
+                });
+            }
+        });
+        buttons.addView(fwd10Button, Ui.lp(Ui.px(22), Ui.px(22)));
+        nextButton = controlButton(IconDrawable.NEXT, new View.OnClickListener() {
             public void onClick(View v) {
                 safe(new Runnable() {
                     public void run() {
@@ -803,70 +865,85 @@ public class PlayerActivity extends BaseActivity {
                 });
             }
         });
-        nextIcon = (ImageView) next.getChildAt(0);
-        LinearLayout.LayoutParams nextParams = Ui.lp(WRAP, Ui.px(30));
-        nextParams.leftMargin = Ui.px(4);
-        buttons.addView(next, nextParams);
+        nextIcon = (ImageView) ((FrameLayout) nextButton).getChildAt(0);
+        buttons.addView(nextButton, Ui.lp(Ui.px(22), Ui.px(22)));
 
-        TextView hint = Ui.caps(this, "MENU • OPÇÕES", 6.2f, Ui.TEXT_FAINT, true, 0.08f);
-        hint.setGravity(Gravity.CENTER);
-        buttons.addView(hint, Ui.lp(0, WRAP, 1f));
+        buttons.addView(new View(this), Ui.lp(0, 1, 1f));
 
-        LinearLayout fav = controlButton(IconDrawable.BOOKMARK, "WATCH LIST",
-                new View.OnClickListener() {
-                    public void onClick(View v) {
-                        safe(new Runnable() {
-                            public void run() {
-                                toggleWatchList();
-                            }
-                        });
+        favButton = controlButton(IconDrawable.PLUS, new View.OnClickListener() {
+            public void onClick(View v) {
+                safe(new Runnable() {
+                    public void run() {
+                        toggleWatchList();
                     }
                 });
-        favIcon = (ImageView) fav.getChildAt(0);
-        buttons.addView(fav, Ui.lp(WRAP, Ui.px(30)));
-        buttons.addView(controlButton(IconDrawable.AUDIO, "ÁUDIO", optionClick(SECTION_AUDIO)),
-                Ui.lp(WRAP, Ui.px(30)));
-        buttons.addView(controlButton(IconDrawable.SUBTITLE, "LEGENDA",
-                optionClick(SECTION_SUBTITLES)), Ui.lp(WRAP, Ui.px(30)));
-        buttons.addView(controlButton(IconDrawable.QUALITY, "QUALIDADE",
-                optionClick(SECTION_QUALITY)), Ui.lp(WRAP, Ui.px(30)));
-        buttons.addView(controlButton(IconDrawable.ASPECT, "TELA", optionClick(SECTION_ASPECT)),
-                Ui.lp(WRAP, Ui.px(30)));
-        bottomBar.addView(buttons, Ui.lp(MATCH, Ui.px(30)));
+            }
+        });
+        favIcon = (ImageView) ((FrameLayout) favButton).getChildAt(0);
+        buttons.addView(favButton, Ui.lp(Ui.px(22), Ui.px(22)));
+        buttons.addView(controlButton(IconDrawable.AUDIO, optionClick(SECTION_AUDIO)),
+                Ui.lp(Ui.px(22), Ui.px(22)));
+        buttons.addView(controlButton(IconDrawable.SUBTITLE, optionClick(SECTION_SUBTITLES)),
+                Ui.lp(Ui.px(22), Ui.px(22)));
+        buttons.addView(controlButton(IconDrawable.QUALITY, optionClick(SECTION_QUALITY)),
+                Ui.lp(Ui.px(22), Ui.px(22)));
+        buttons.addView(controlButton(IconDrawable.ASPECT, optionClick(SECTION_ASPECT)),
+                Ui.lp(Ui.px(22), Ui.px(22)));
+        // 4px between the round buttons (the last one of each group has none)
+        for (int i = 0; i < buttons.getChildCount() - 1; i++) {
+            View child = buttons.getChildAt(i);
+            if (child instanceof FrameLayout) {
+                LinearLayout.LayoutParams childParams =
+                        (LinearLayout.LayoutParams) child.getLayoutParams();
+                childParams.rightMargin = Ui.px(2);
+                child.setLayoutParams(childParams);
+            }
+        }
+        LinearLayout.LayoutParams buttonsParams = Ui.lp(MATCH, Ui.px(22));
+        buttonsParams.topMargin = Ui.px(4);
+        bottomBar.addView(buttons, buttonsParams);
 
         FrameLayout.LayoutParams bottomParams = new FrameLayout.LayoutParams(MATCH, WRAP);
         bottomParams.gravity = Gravity.BOTTOM;
         frame.addView(bottomBar, bottomParams);
 
         // transient message
-        infoView = Ui.label(this, "", 9.5f, Color.WHITE, true);
+        infoView = Ui.text(this, "", 6.5f, 0xFFDDDDDD, Ui.inter(400));
         infoView.setGravity(Gravity.CENTER);
-        infoView.setBackground(Ui.shape(0xCC000000, 4, 0, 0));
-        infoView.setPadding(Ui.px(10), Ui.px(5), Ui.px(10), Ui.px(5));
+        infoView.setBackground(Ui.shape(0xBB000000, 20, 0x2AFFFFFF, 0.5f));
+        infoView.setPadding(Ui.px(9), Ui.px(4), Ui.px(9), Ui.px(4));
         infoView.setVisibility(View.GONE);
         FrameLayout.LayoutParams infoParams = new FrameLayout.LayoutParams(WRAP, WRAP);
-        infoParams.gravity = Gravity.TOP | Gravity.CENTER_HORIZONTAL;
-        infoParams.topMargin = Ui.px(52);
+        infoParams.gravity = Gravity.CENTER;
         frame.addView(infoView, infoParams);
 
         // options panel (right side)
         optionsPanel = Ui.column(this);
-        optionsPanel.setBackgroundColor(0xF20A0A0A);
+        optionsPanel.setBackgroundColor(0xF20B0B0C);
         optionsPanel.setFocusable(true);
-        optionsPanel.setPadding(Ui.px(12), Ui.px(12), Ui.px(12), Ui.px(10));
+        optionsPanel.setPadding(Ui.px(7), Ui.px(38), Ui.px(7), Ui.px(48));
         optionsPanel.setVisibility(View.GONE);
-        TextView optionsTitle = Ui.caps(this, "Opções", 10f, Ui.TEXT_DIM, true, 0.12f);
+        TextView optionsTitle = Ui.caps(this, "Opções", 6.5f, Ui.TEXT_DIM, true, 0.1f);
         LinearLayout.LayoutParams optionsTitleParams = Ui.lp(MATCH, WRAP);
-        optionsTitleParams.bottomMargin = Ui.px(4);
+        optionsTitleParams.leftMargin = Ui.px(3);
+        optionsTitleParams.bottomMargin = Ui.px(5);
         optionsPanel.addView(optionsTitle, optionsTitleParams);
         ScrollView optionsScroll = new ScrollView(this);
         optionsScroll.setVerticalScrollBarEnabled(false);
         optionsList = Ui.column(this);
         optionsScroll.addView(optionsList, new FrameLayout.LayoutParams(MATCH, WRAP));
         optionsPanel.addView(optionsScroll, Ui.lp(MATCH, 0, 1f));
-        FrameLayout.LayoutParams optionsParams = new FrameLayout.LayoutParams(Ui.px(236), MATCH);
+        FrameLayout.LayoutParams optionsParams = new FrameLayout.LayoutParams(Ui.px(175), MATCH);
         optionsParams.gravity = Gravity.END;
         frame.addView(optionsPanel, optionsParams);
+        View panelEdge = new View(this);
+        panelEdge.setBackgroundColor(0x1FFFFFFF);
+        FrameLayout.LayoutParams edgeParams = new FrameLayout.LayoutParams(1, MATCH);
+        edgeParams.gravity = Gravity.END;
+        edgeParams.rightMargin = Ui.px(175);
+        panelEdge.setVisibility(View.GONE);
+        frame.addView(panelEdge, edgeParams);
+        optionsPanel.setTag(panelEdge);
 
         // error panel
         errorBox = Ui.column(this);
@@ -940,23 +1017,27 @@ public class PlayerActivity extends BaseActivity {
         };
     }
 
-    private LinearLayout controlButton(int icon, String label, View.OnClickListener click) {
-        LinearLayout b = Ui.column(this);
-        b.setGravity(Gravity.CENTER);
-        b.setPadding(Ui.px(5), Ui.px(3), Ui.px(5), Ui.px(3));
-        b.setBackground(Ui.iconBackground());
+    /** Round 22-unit button of the player bars (no focus: the keys are handled globally). */
+    private FrameLayout controlButton(int icon, View.OnClickListener click) {
+        final FrameLayout b = new FrameLayout(this);
+        ImageView image = new ImageView(this);
+        image.setImageDrawable(new IconDrawable(icon, Color.WHITE, Ui.px(1.6f)));
+        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        image.setPadding(Ui.px(4.5f), Ui.px(4.5f), Ui.px(4.5f), Ui.px(4.5f));
+        b.addView(image, new FrameLayout.LayoutParams(MATCH, MATCH));
+        b.setBackground(Ui.circle(0x00000000));
         b.setClickable(true);
         b.setFocusable(false);
-        ImageView image = new ImageView(this);
-        image.setImageDrawable(new IconDrawable(icon, Color.WHITE, Ui.px(1.8f)));
-        image.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        b.addView(image, Ui.lp(Ui.px(15), Ui.px(15)));
-        if (label != null) {
-            TextView text = Ui.caps(this, label, 5.4f, Ui.TEXT_DIM, true, 0.05f);
-            LinearLayout.LayoutParams textParams = Ui.lp(WRAP, WRAP);
-            textParams.topMargin = Ui.px(2);
-            b.addView(text, textParams);
-        }
+        b.setOnHoverListener(new View.OnHoverListener() {
+            public boolean onHover(View v, MotionEvent event) {
+                if (event.getAction() == MotionEvent.ACTION_HOVER_ENTER) {
+                    b.setBackground(Ui.circle(0x26FFFFFF));
+                } else if (event.getAction() == MotionEvent.ACTION_HOVER_EXIT) {
+                    b.setBackground(Ui.circle(0x00000000));
+                }
+                return false;
+            }
+        });
         b.setOnClickListener(click);
         return b;
     }
@@ -1024,10 +1105,11 @@ public class PlayerActivity extends BaseActivity {
         timeRow.setVisibility(isLive ? View.GONE : View.VISIBLE);
         liveRow.setVisibility(isLive ? View.VISIBLE : View.GONE);
         channelPosition.setText("Canal " + (index + 1) + " de " + items.size());
-        prevIcon.setImageDrawable(new IconDrawable(isLive ? IconDrawable.PREV : IconDrawable.REWIND,
-                Color.WHITE, Ui.px(1.8f)));
-        nextIcon.setImageDrawable(new IconDrawable(isLive ? IconDrawable.NEXT : IconDrawable.FORWARD,
-                Color.WHITE, Ui.px(1.8f)));
+        // live: previous / next channel; VOD: 10 seconds back and forward
+        prevButton.setVisibility(isLive ? View.VISIBLE : View.GONE);
+        nextButton.setVisibility(isLive ? View.VISIBLE : View.GONE);
+        back10Button.setVisibility(isLive ? View.GONE : View.VISIBLE);
+        fwd10Button.setVisibility(isLive ? View.GONE : View.VISIBLE);
         if (!isLive) {
             positionView.setText("0:00");
             durationView.setText("0:00");
@@ -1351,9 +1433,9 @@ public class PlayerActivity extends BaseActivity {
     private void updateWatchList() {
         boolean saved = current != null
                 && watchList.has(WatchList.key(current.favoriteType(), current.favoriteId()));
-        favIcon.setImageDrawable(new IconDrawable(
-                saved ? IconDrawable.BOOKMARK_FILLED : IconDrawable.BOOKMARK,
-                Color.WHITE, Ui.px(1.8f)));
+        favIcon.setImageDrawable(new IconDrawable(saved ? IconDrawable.CHECK : IconDrawable.PLUS,
+                saved ? Color.BLACK : Color.WHITE, Ui.px(1.6f)));
+        favButton.setBackground(Ui.circle(saved ? Color.WHITE : 0x00000000));
     }
 
     private void updatePlayIcon() {
@@ -1412,6 +1494,10 @@ public class PlayerActivity extends BaseActivity {
         }
         if (bottomBar.getVisibility() != bottom) {
             bottomBar.setVisibility(bottom);
+        }
+        int big = visible && userPaused && !optionsOpen ? View.VISIBLE : View.GONE;
+        if (bigPlay.getVisibility() != big) {
+            bigPlay.setVisibility(big);
         }
     }
 
@@ -1498,6 +1584,10 @@ public class PlayerActivity extends BaseActivity {
         optionsOpen = true;
         rebuildOptions();
         optionsPanel.setVisibility(View.VISIBLE);
+        View edge = (View) optionsPanel.getTag();
+        if (edge != null) {
+            edge.setVisibility(View.VISIBLE);
+        }
         focusSection(section);
         showControls();
     }
@@ -1508,6 +1598,10 @@ public class PlayerActivity extends BaseActivity {
         }
         optionsOpen = false;
         optionsPanel.setVisibility(View.GONE);
+        View edge = (View) optionsPanel.getTag();
+        if (edge != null) {
+            edge.setVisibility(View.GONE);
+        }
         dropFocus();
         showControls();
     }
@@ -1543,29 +1637,31 @@ public class PlayerActivity extends BaseActivity {
     }
 
     private void addSection(String title) {
-        TextView header = Ui.caps(this, title, 8f, Ui.KEY, true, 0.1f);
+        TextView header = Ui.caps(this, title, 6.5f, Ui.TEXT_DIM, true, 0.1f);
         LinearLayout.LayoutParams params = Ui.lp(MATCH, WRAP);
-        params.topMargin = Ui.px(7);
-        params.bottomMargin = Ui.px(2);
+        params.leftMargin = Ui.px(3);
+        params.topMargin = Ui.px(5);
+        params.bottomMargin = Ui.px(3);
         optionsList.addView(header, params);
     }
 
-    /** Selected rows are a white block with black text; the focused row gets a white ring. */
+    /** Selected rows are a white pill with black text; the focused row gets a white ring. */
     private android.graphics.drawable.StateListDrawable optionBackground(boolean selected) {
         android.graphics.drawable.StateListDrawable d =
                 new android.graphics.drawable.StateListDrawable();
         d.addState(new int[]{android.R.attr.state_focused},
-                Ui.shape(selected ? Ui.ACCENT : 0xFF2C2C2C, 3, Color.WHITE, 1.2f));
-        d.addState(new int[0], Ui.shape(selected ? Ui.ACCENT : 0x00000000, 3, 0, 0));
+                Ui.shape(selected ? Ui.ACCENT : Ui.FILL_HOVER, 6, Color.WHITE, 1f));
+        d.addState(new int[0], Ui.shape(selected ? Ui.ACCENT : 0x00000000, 6, 0, 0));
         return d;
     }
 
     private void addOption(int section, String label, boolean selected, final Runnable action) {
-        TextView row = Ui.label(this, label, 9.6f, selected ? Ui.TEXT_INVERSE : Ui.TEXT, false);
+        TextView row = Ui.text(this, label, 7f, selected ? Ui.TEXT_INVERSE : Ui.TEXT,
+                Ui.inter(selected ? 700 : 400));
         row.setGravity(Gravity.CENTER_VERTICAL);
         row.setSingleLine(true);
         Ui.ellipsize(row, 1);
-        row.setPadding(Ui.px(8), 0, Ui.px(8), 0);
+        row.setPadding(Ui.px(6), 0, Ui.px(6), 0);
         row.setBackground(optionBackground(selected));
         row.setFocusable(true);
         row.setFocusableInTouchMode(false);
@@ -1586,7 +1682,9 @@ public class PlayerActivity extends BaseActivity {
                 });
             }
         });
-        optionsList.addView(row, Ui.lp(MATCH, Ui.px(24)));
+        LinearLayout.LayoutParams params = Ui.lp(MATCH, Ui.px(17));
+        params.bottomMargin = Ui.px(1);
+        optionsList.addView(row, params);
     }
 
     private void rebuildOptions() {

@@ -1,7 +1,12 @@
 package com.primeon.app.ui;
 
+import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
+import android.widget.FrameLayout;
+import android.widget.HorizontalScrollView;
+import android.widget.LinearLayout;
+import android.widget.TextView;
 
 import com.primeon.app.model.Category;
 import com.primeon.app.model.History;
@@ -35,8 +40,16 @@ public class MovieDetailPage extends ShellPage {
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
+    private static final float SIMILAR_W = 75f;
+    private static final int SIMILAR_LIMIT = 20;
+
     private final Stream movie;
     private final DetailHeader detail;
+    private final List<PosterItem> similarItems = new ArrayList<PosterItem>();
+    private final TextView similarTitle;
+    private final HorizontalScrollView similar;
+    private final LinearLayout similarTrack;
+    private int similarFocus;
     private final List<Category> rows = new ArrayList<Category>();
     private final List<Stream> all = new ArrayList<Stream>();
     private final List<Stream> streams = new ArrayList<Stream>();
@@ -54,11 +67,12 @@ public class MovieDetailPage extends ShellPage {
     public MovieDetailPage(HomeActivity home, Stream movie) {
         super(home, TopBar.SECTION_MOVIES, STYLE_MOVIES, false);
         this.movie = movie;
+        // full-width page: the rows of movies become tabs under the detail block
+        useTabs(false);
         setupGrid();
-        // the detail block is the title of this screen: no strip above it
         header.setVisibility(View.GONE);
 
-        detail = new DetailHeader(home, movie.icon, new DetailHeader.Listener() {
+        detail = new DetailHeader(home, "FILME", movie.icon, new DetailHeader.Listener() {
             public void onPlay() {
                 MovieDetailPage.this.home.playMovie(MovieDetailPage.this.movie);
             }
@@ -66,8 +80,35 @@ public class MovieDetailPage extends ShellPage {
             public void onWatchList() {
                 toggleWatchList();
             }
-        }, GRID_INSET_LEFT);
-        content.addView(detail, 1, Ui.lp(MATCH, WRAP));
+
+            public void onClose() {
+                MovieDetailPage.this.home.closeDetail();
+            }
+        });
+        content.addView(detail, 0, Ui.lp(MATCH, WRAP));
+
+        // "Títulos semelhantes": a carousel of square cards under the detail block
+        similarTitle = Ui.text(home, "Títulos semelhantes", 8.5f, Ui.TEXT, Ui.inter(600));
+        LinearLayout.LayoutParams similarTitleParams = Ui.lp(MATCH, WRAP);
+        similarTitleParams.topMargin = Ui.px(13);
+        similarTitleParams.bottomMargin = Ui.px(3);
+        content.addView(similarTitle, similarTitleParams);
+        similar = new HorizontalScrollView(home);
+        similar.setHorizontalScrollBarEnabled(false);
+        similar.setOverScrollMode(View.OVER_SCROLL_NEVER);
+        similar.setFocusable(false);
+        similar.setClipToPadding(false);
+        similar.setClipChildren(false);
+        // room for the outline and the glow of the focused card
+        similar.setPadding(0, Ui.px(7), 0, Ui.px(6));
+        similarTrack = Ui.row(home);
+        similarTrack.setGravity(Gravity.TOP);
+        similarTrack.setClipChildren(false);
+        similar.addView(similarTrack, new FrameLayout.LayoutParams(WRAP, WRAP));
+        int similarHeight = Cards.heightFor(Cards.STYLE_HOME, Ui.px(SIMILAR_W)) + Ui.px(13);
+        content.addView(similar, Ui.lp(MATCH, similarHeight));
+        similarTitle.setVisibility(View.GONE);
+        similar.setVisibility(View.GONE);
     }
 
     // ------------------------------------------------------------------ lifecycle
@@ -86,7 +127,7 @@ public class MovieDetailPage extends ShellPage {
             loadList();
         } else {
             rebuild();
-            focusGrid();
+            focusContent();
         }
     }
 
@@ -122,6 +163,17 @@ public class MovieDetailPage extends ShellPage {
         }
         detail.setMeta(meta.toString());
         detail.setPlot(info == null ? "" : info.plot);
+        String extra = "";
+        if (info != null && info.age != null && info.age.length() > 0) {
+            extra = info.age;
+        }
+        if (rating != null && rating.length() > 0) {
+            extra += (extra.length() > 0 ? " / " : "") + "IMDb " + rating;
+        }
+        detail.setGenres(info == null ? "" : info.genre, extra);
+        if (info != null) {
+            detail.setBackdrop(info.backdrop);
+        }
         StringBuilder credits = new StringBuilder();
         if (info != null) {
             if (info.director.length() > 0) {
@@ -190,7 +242,7 @@ public class MovieDetailPage extends ShellPage {
                 listLoaded = true;
                 buildRows();
                 rebuild();
-                focusGrid();
+                focusContent();
             }
         };
         repo.vodCategories(new Call<List<com.primeon.app.model.Category>>() {
@@ -305,6 +357,14 @@ public class MovieDetailPage extends ShellPage {
             }
         }
         adapter().setItems(items);
+        // the related films are a carousel like in the reference; the other lists are grids
+        boolean strip = ROW_RELATED.equals(wanted) && !search && !items.isEmpty();
+        grid().setVisibility(strip ? View.GONE : View.VISIBLE);
+        similarTitle.setVisibility(strip ? View.VISIBLE : View.GONE);
+        similar.setVisibility(strip ? View.VISIBLE : View.GONE);
+        if (strip) {
+            buildSimilar(items);
+        }
         if (items.isEmpty()) {
             showEmpty(search ? "Nenhum resultado para \"" + query + "\"."
                     : (ROW_WATCHLIST.equals(wanted)
@@ -312,6 +372,50 @@ public class MovieDetailPage extends ShellPage {
                     : "Nenhum filme nesta lista."));
         } else {
             showEmpty(null);
+        }
+    }
+
+    /** Fills the carousel of similar titles (the cards are square with the caption under). */
+    private void buildSimilar(List<PosterItem> items) {
+        similarItems.clear();
+        similarTrack.removeAllViews();
+        int width = Ui.px(SIMILAR_W);
+        for (PosterItem item : items) {
+            if (similarItems.size() >= SIMILAR_LIMIT) {
+                break;
+            }
+            final PosterItem current = item;
+            similarItems.add(current);
+            Cards.Card card = Cards.tile(home, Cards.STYLE_HOME, width);
+            Cards.bind(card, current, width);
+            Cards.clickable(card, new View.OnClickListener() {
+                public void onClick(View v) {
+                    MovieDetailPage.this.onClick(current);
+                }
+            }, new View.OnLongClickListener() {
+                public boolean onLongClick(View v) {
+                    MovieDetailPage.this.onLongClick(current);
+                    return true;
+                }
+            }, new View.OnFocusChangeListener() {
+                public void onFocusChange(View v, boolean hasFocus) {
+                    if (hasFocus) {
+                        similarFocus = similarItems.indexOf(current);
+                    }
+                }
+            });
+            LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) card.root.getLayoutParams();
+            params.rightMargin = Ui.px(8);
+            similarTrack.addView(card.root);
+        }
+    }
+
+    /** Puts the focus on the carousel or on the grid, whichever is showing. */
+    private void focusContent() {
+        if (similar.getVisibility() == View.VISIBLE) {
+            Ui.focusFirst(similarTrack);
+        } else {
+            focusGrid();
         }
     }
 
@@ -349,12 +453,25 @@ public class MovieDetailPage extends ShellPage {
     public void onLongClick(PosterItem item) {
         boolean added = Items.toggleWatchList(item, watchList);
         toast(added ? "Adicionado à Watch List" : "Removido da Watch List");
-        adapter().refreshVisible(grid());
         updateCounts();
         Category row = sidebar.category(selected);
-        if (row != null && ROW_WATCHLIST.equals(row.id)) {
+        if (similar.getVisibility() == View.VISIBLE) {
+            // the marks of the carousel follow the change; the focus stays on its card
+            rebuild();
+            final int index = Math.min(similarFocus, similarTrack.getChildCount() - 1);
+            similarTrack.post(new Runnable() {
+                public void run() {
+                    View child = similarTrack.getChildAt(index);
+                    if (child != null && !child.isFocused()) {
+                        child.requestFocus();
+                    }
+                }
+            });
+        } else if (row != null && ROW_WATCHLIST.equals(row.id)) {
             rebuild();
             focusGrid();
+        } else {
+            adapter().refreshVisible(grid());
         }
     }
 

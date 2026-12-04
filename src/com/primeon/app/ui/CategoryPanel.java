@@ -14,7 +14,6 @@ import android.widget.FrameLayout;
 import android.widget.ImageView;
 import android.widget.LinearLayout;
 import android.widget.ListView;
-import android.widget.TextView;
 
 import com.primeon.app.model.Category;
 import com.primeon.app.util.Texts;
@@ -23,16 +22,16 @@ import java.util.ArrayList;
 import java.util.List;
 
 /**
- * Left panel of the catalogue screens (reference images 2, 3 and 4): the "Pesquisa em
- * categorias" field and the category rows with their item counts.
+ * Left column of the catalogue screens (TV, Filmes, Séries): the "Pesquisa em categorias"
+ * field and the category rows with their item counts.
  * <ul>
  * <li>{@link CategoryAdapter#STYLE_TV}: the field and the boxed rows sit directly on the
  * page;</li>
- * <li>{@link CategoryAdapter#STYLE_MOVIES}: the field is above a rounded graphite panel
+ * <li>{@link CategoryAdapter#STYLE_MOVIES}: the field is above a rounded surface-1 panel
  * that holds the rows;</li>
- * <li>{@link CategoryAdapter#STYLE_SERIES}: the field is inside the graphite panel.</li>
+ * <li>{@link CategoryAdapter#STYLE_SERIES}: the field is inside the surface-2 panel.</li>
  * </ul>
- * The panel is 136 design units wide and starts at x = 19.
+ * The column is 140.8 design units wide and starts at the page padding (35.2).
  */
 public class CategoryPanel extends LinearLayout {
 
@@ -44,10 +43,13 @@ public class CategoryPanel extends LinearLayout {
         void onClosePressed();
     }
 
-    /** Panel width in design units. */
-    public static final int WIDTH = 136;
-    /** Distance between the left edge of the screen and the panel. */
-    public static final int MARGIN_LEFT = 19;
+    /** Column width in design units (22vw of the reference). */
+    public static final float WIDTH = 140.8f;
+    /** Distance between the left edge of the screen and the column. */
+    public static final float MARGIN_LEFT = 35.2f;
+    /** Inset of the field and of the rows inside the column (6px of the reference). */
+    private static final float PAD = 3f;
+    private static final float SEARCH_HEIGHT = 23f;
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
     private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
@@ -58,44 +60,28 @@ public class CategoryPanel extends LinearLayout {
     private final ListView list;
     private final EditText search;
     private final Listener listener;
+    /** Called whenever the rows or the selection change (the tabs mirror the panel). */
+    private Runnable onChanged;
 
     public CategoryPanel(Context context, int style, boolean showSearch, Listener listener) {
         super(context);
         this.listener = listener;
         setOrientation(LinearLayout.VERTICAL);
-        setPadding(Ui.px(MARGIN_LEFT), 0, 0, 0);
+        setPadding(Ui.px(MARGIN_LEFT + PAD), 0, Ui.px(PAD), 0);
 
         LinearLayout box = this;
-        if (style == CategoryAdapter.STYLE_MOVIES) {
-            // the field is above the panel
-            if (showSearch) {
-                addView(buildSearch(style), searchParams(style));
-            } else {
-                addView(new View(context), Ui.lp(MATCH, Ui.px(18.7f)));
-            }
+        boolean movies = style == CategoryAdapter.STYLE_MOVIES;
+        if (movies || style == CategoryAdapter.STYLE_SERIES) {
             box = new LinearLayout(context);
             box.setOrientation(LinearLayout.VERTICAL);
-            box.setBackground(Ui.shape(Ui.PANEL, 7, 0, 0));
-            LinearLayout.LayoutParams boxParams = Ui.lp(MATCH, 0, 1f);
-            boxParams.topMargin = Ui.px(5.8f);
-            addView(box, boxParams);
-        } else if (style == CategoryAdapter.STYLE_SERIES) {
-            box = new LinearLayout(context);
-            box.setOrientation(LinearLayout.VERTICAL);
-            box.setBackground(Ui.shape(Ui.PANEL, 7, 0, 0));
-            box.setPadding(Ui.px(10.5f), Ui.px(9.3f), Ui.px(10.5f), 0);
-            LinearLayout.LayoutParams boxParams = Ui.lp(MATCH, 0, 1f);
-            boxParams.topMargin = Ui.px(15f);
-            addView(box, boxParams);
-            if (showSearch) {
-                box.addView(buildSearch(style), searchParams(style));
-            } else {
-                box.addView(new View(context), Ui.lp(MATCH, Ui.px(19.7f)));
-            }
-        } else if (showSearch) {
-            addView(buildSearch(style), searchParams(style));
-        } else {
-            addView(new View(context), Ui.lp(MATCH, Ui.px(17f)));
+            float pad = movies ? 5f : 6f;
+            box.setBackground(movies ? Ui.shape(Ui.BG_GRAPHITE, 11f, 0x14FFFFFF, 0.5f)
+                    : Ui.shape(Ui.PANEL, 11f, 0, 0));
+            box.setPadding(Ui.px(pad), Ui.px(pad), Ui.px(pad), Ui.px(pad));
+            addView(box, Ui.lp(MATCH, WRAP));
+        }
+        if (showSearch) {
+            box.addView(buildSearch(), searchParams());
         }
 
         adapter = new CategoryAdapter(context, style, new CategoryAdapter.OnSelect() {
@@ -117,26 +103,14 @@ public class CategoryPanel extends LinearLayout {
         list.setBackgroundColor(Color.TRANSPARENT);
         list.setVerticalScrollBarEnabled(false);
         list.setClipToPadding(false);
-        if (style == CategoryAdapter.STYLE_MOVIES) {
-            list.setPadding(0, Ui.px(7.1f), 0, Ui.px(8f));
-        }
-        LinearLayout.LayoutParams listParams = Ui.lp(MATCH, 0, 1f);
-        listParams.topMargin = Ui.px(style == CategoryAdapter.STYLE_TV ? 11.1f
-                : (style == CategoryAdapter.STYLE_MOVIES ? 0f : 11.5f));
-        box.addView(list, listParams);
+        box.addView(list, Ui.lp(MATCH, WRAP));
 
         search = showSearch ? findSearch(this) : null;
     }
 
-    private LinearLayout.LayoutParams searchParams(int style) {
-        float height = style == CategoryAdapter.STYLE_TV ? 17f
-                : (style == CategoryAdapter.STYLE_MOVIES ? 18.7f : 19.7f);
-        LinearLayout.LayoutParams params = Ui.lp(MATCH, Ui.px(height));
-        if (style == CategoryAdapter.STYLE_TV) {
-            params.topMargin = Ui.px(12.6f);
-        } else if (style == CategoryAdapter.STYLE_MOVIES) {
-            params.topMargin = Ui.px(18.7f);
-        }
+    private LinearLayout.LayoutParams searchParams() {
+        LinearLayout.LayoutParams params = Ui.lp(MATCH, Ui.px(SEARCH_HEIGHT));
+        params.bottomMargin = Ui.px(7);
         return params;
     }
 
@@ -156,16 +130,16 @@ public class CategoryPanel extends LinearLayout {
         return null;
     }
 
-    private View buildSearch(int style) {
+    private View buildSearch() {
         FrameLayout field = new FrameLayout(context());
-        boolean tv = style == CategoryAdapter.STYLE_TV;
-        field.setBackground(Ui.shape(tv ? 0xFF2A2C30 : (style == CategoryAdapter.STYLE_MOVIES
-                ? 0xFF3A3D42 : 0xFF2A2C30), tv ? 6 : 5, 0x40FFFFFF, 0.5f));
+        field.setBackground(Ui.shape(Ui.BG_GRAPHITE, SEARCH_HEIGHT / 2f, 0x1CFFFFFF, 0.5f));
 
         EditText input = new EditText(context());
         input.setHint("Pesquisa em categorias");
         Ui.styleInput(input);
-        input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(tv ? 9f : 8.6f));
+        input.setTypeface(Ui.inter(400));
+        input.setHintTextColor(Ui.TEXT_DIM);
+        input.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(7f));
         input.setSingleLine(true);
         input.setBackgroundColor(0x00000000);
         input.setPadding(0, 0, 0, 0);
@@ -183,19 +157,24 @@ public class CategoryPanel extends LinearLayout {
             }
         });
         FrameLayout.LayoutParams inputParams = new FrameLayout.LayoutParams(MATCH, MATCH);
-        inputParams.leftMargin = Ui.px(style == CategoryAdapter.STYLE_SERIES ? 7 : 9);
-        inputParams.rightMargin = Ui.px(style == CategoryAdapter.STYLE_SERIES ? 7 : 24);
+        inputParams.leftMargin = Ui.px(8);
+        inputParams.rightMargin = Ui.px(22);
         field.addView(input, inputParams);
 
-        if (style != CategoryAdapter.STYLE_SERIES) {
-            ImageView icon = new ImageView(context());
-            icon.setImageDrawable(new IconDrawable(IconDrawable.SEARCH, Ui.TEXT_DIM, Ui.px(1.3f)));
-            icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(Ui.px(9), Ui.px(9));
-            iconParams.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
-            iconParams.rightMargin = Ui.px(8);
-            field.addView(icon, iconParams);
-        }
+        ImageView icon = new ImageView(context());
+        icon.setImageDrawable(new IconDrawable(IconDrawable.SEARCH, Ui.TEXT_DIM, Ui.px(1.2f)));
+        icon.setScaleType(ImageView.ScaleType.FIT_CENTER);
+        FrameLayout.LayoutParams iconParams = new FrameLayout.LayoutParams(Ui.px(8), Ui.px(8));
+        iconParams.gravity = Gravity.END | Gravity.CENTER_VERTICAL;
+        iconParams.rightMargin = Ui.px(8);
+        field.addView(icon, iconParams);
+
+        field.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            public void onFocusChange(View v, boolean hasFocus) {
+                field.setBackground(Ui.shape(Ui.BG_GRAPHITE, SEARCH_HEIGHT / 2f,
+                        hasFocus ? Color.WHITE : 0x1CFFFFFF, hasFocus ? 0.8f : 0.5f));
+            }
+        });
         return field;
     }
 
@@ -237,20 +216,37 @@ public class CategoryPanel extends LinearLayout {
         if (notify && listener != null && !shown.isEmpty()) {
             listener.onCategory(0);
         }
-    }
-
-    public Category category(int index) {
-        return adapter.category(index);
+        changed();
     }
 
     /** Highlights a row without resetting the list (the focus and the scroll are kept). */
     public void setSelected(int index) {
         adapter.setSelected(index);
         adapter.rebindVisible(list);
+        changed();
+    }
+
+    public void setOnChanged(Runnable onChanged) {
+        this.onChanged = onChanged;
+    }
+
+    private void changed() {
+        if (onChanged != null) {
+            onChanged.run();
+        }
+    }
+
+    public Category category(int index) {
+        return adapter.category(index);
     }
 
     public int count() {
         return adapter.getCount();
+    }
+
+    /** Index of the highlighted row. */
+    public int selected() {
+        return adapter.getSelected();
     }
 
     public ListView listView() {

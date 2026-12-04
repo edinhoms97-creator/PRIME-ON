@@ -1,6 +1,5 @@
 package com.primeon.app.ui;
 
-import android.content.Intent;
 import android.os.Bundle;
 import android.text.InputType;
 import android.view.Gravity;

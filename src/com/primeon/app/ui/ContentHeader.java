@@ -15,10 +15,15 @@ import android.widget.LinearLayout;
 import android.widget.TextView;
 
 /**
- * Strip above the grid, on the right of the category panel. It shows the name of the
- * category being browsed (Séries, Watch List, Novos & Recentes, Busca) and three small
- * buttons: search inside the list, the options menu and, when the panel is hidden, the
- * button that brings it back. The search button opens an inline field that filters the grid.
+ * Strip above the grid. Two layouts:
+ * <ul>
+ * <li>catalogue (TV, Filmes, Séries): the name of the category being browsed with its item
+ * count on the left and, on the right, the "Ordenar" chip or the round buttons (search
+ * inside the list, the options menu and, when the panel is hidden, the button that brings
+ * it back);</li>
+ * <li>page (Novos &amp; Recentes, Watch List, Busca): the large page title.</li>
+ * </ul>
+ * The search button opens an inline field that filters the grid.
  */
 public class ContentHeader extends FrameLayout {
 
@@ -30,42 +35,41 @@ public class ContentHeader extends FrameLayout {
         void onList();
     }
 
-    /** Height of the strip in each layout (design units). */
-    public static final float HEIGHT_TV = 12.6f;
-    public static final float HEIGHT_MOVIES = 16.8f;
-    public static final float HEIGHT_SERIES = 37f;
+    /** Height of the strip: a 19-unit row and the 9-unit gap below it. */
+    public static final float HEIGHT = 28f;
+    /** Height of the strip with a page title: 15 units and the 11-unit gap below it. */
+    public static final float PAGE_HEIGHT = 26f;
+
+    private static final float BUTTON = Ui.CHIP_HEIGHT;
+    private static final float RING = 1.75f;
 
     private static final int MATCH = ViewGroup.LayoutParams.MATCH_PARENT;
+    private static final int WRAP = ViewGroup.LayoutParams.WRAP_CONTENT;
 
+    private final LinearLayout titleRow;
     private final TextView title;
-    private final ImageView searchButton;
-    private final ImageView menuButton;
-    private final ImageView listButton;
+    private final TextView count;
+    private final FrameLayout searchButton;
+    private final FrameLayout menuButton;
+    private final FrameLayout menuChip;
+    private final TextView menuChipLabel;
+    private final FrameLayout listButton;
     private final LinearLayout searchBox;
     private final EditText searchField;
     private final Listener listener;
-    private final float titleLeft;
+    private final boolean pageTitle;
 
     /**
-     * @param height      height of the strip in design units
-     * @param titleLeft   left inset of the title (same as the grid's)
-     * @param titleTop    top inset of the title
-     * @param fieldHeight height of the inline search field
+     * @param pageTitle true for the large title of the full-width pages
      */
-    public ContentHeader(Context context, Listener listener, float height, float titleLeft,
-                         float titleTop, float fieldHeight) {
+    public ContentHeader(Context context, Listener listener, boolean pageTitle) {
         super(context);
         this.listener = listener;
-        this.titleLeft = titleLeft;
-        float iconSize = height < 20f ? 11f : 14f;
-        float iconTop = titleTop - (iconSize - 10f) / 2f;
-        if (iconTop < 0f) {
-            iconTop = 0f;
-        }
+        this.pageTitle = pageTitle;
+        float rowHeight = pageTitle ? 15f : BUTTON;
 
         // button that reopens the category panel when it is collapsed
-        listButton = Ui.iconButton(context, IconDrawable.LIST, iconSize * 0.6f, iconSize,
-                Color.WHITE);
+        listButton = roundButton(context, IconDrawable.LIST);
         listButton.setVisibility(View.GONE);
         listButton.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
@@ -74,41 +78,45 @@ public class ContentHeader extends FrameLayout {
                 }
             }
         });
-        FrameLayout.LayoutParams listParams = new FrameLayout.LayoutParams(Ui.px(iconSize),
-                Ui.px(iconSize));
+        FrameLayout.LayoutParams listParams = new FrameLayout.LayoutParams(Ui.px(BUTTON),
+                Ui.px(BUTTON));
         listParams.gravity = Gravity.START | Gravity.TOP;
-        listParams.leftMargin = Ui.px(titleLeft);
-        listParams.topMargin = Ui.px(iconTop);
         addView(listButton, listParams);
 
-        // category title
-        title = Ui.caps(context, "", 9f, Ui.TEXT, true, 0.04f);
-        title.setGravity(Gravity.CENTER_VERTICAL);
-        Ui.ellipsize(title, 1);
-        FrameLayout.LayoutParams titleParams = new FrameLayout.LayoutParams(MATCH, Ui.px(10));
+        // title and item count
+        titleRow = new LinearLayout(context);
+        titleRow.setOrientation(LinearLayout.HORIZONTAL);
+        titleRow.setGravity(Gravity.CENTER_VERTICAL);
+        title = pageTitle ? Ui.text(context, "", 15f, Ui.TEXT, Ui.inter(700))
+                : Ui.caps(context, "", 7.5f, Ui.TEXT, true, 0.07f);
+        title.setSingleLine(true);
+        title.setEllipsize(android.text.TextUtils.TruncateAt.END);
+        titleRow.addView(title, Ui.lp(WRAP, WRAP));
+        count = Ui.text(context, "", 7.5f, Ui.TEXT_DIM, Ui.inter(500));
+        count.setSingleLine(true);
+        count.setVisibility(pageTitle ? View.GONE : View.VISIBLE);
+        LinearLayout.LayoutParams countParams = Ui.lp(WRAP, WRAP);
+        countParams.leftMargin = Ui.px(4);
+        titleRow.addView(count, countParams);
+        FrameLayout.LayoutParams titleParams = new FrameLayout.LayoutParams(MATCH, Ui.px(rowHeight));
         titleParams.gravity = Gravity.START | Gravity.TOP;
-        titleParams.leftMargin = Ui.px(titleLeft);
-        titleParams.rightMargin = Ui.px(iconSize * 3 + 30f);
-        titleParams.topMargin = Ui.px(titleTop);
-        addView(title, titleParams);
+        titleParams.rightMargin = Ui.px(BUTTON * 3 + 8f);
+        addView(titleRow, titleParams);
 
-        // search / options icons (right)
-        searchButton = Ui.iconButton(context, IconDrawable.SEARCH, iconSize * 0.6f, iconSize,
-                Color.WHITE);
+        // search / options buttons (right)
+        searchButton = roundButton(context, IconDrawable.SEARCH);
         searchButton.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 toggleSearch();
             }
         });
-        FrameLayout.LayoutParams searchParams = new FrameLayout.LayoutParams(Ui.px(iconSize),
-                Ui.px(iconSize));
+        FrameLayout.LayoutParams searchParams = new FrameLayout.LayoutParams(Ui.px(BUTTON),
+                Ui.px(BUTTON));
         searchParams.gravity = Gravity.END | Gravity.TOP;
-        searchParams.rightMargin = Ui.px(16f + iconSize + 4f);
-        searchParams.topMargin = Ui.px(iconTop);
+        searchParams.rightMargin = Ui.px(BUTTON + 4f);
         addView(searchButton, searchParams);
 
-        menuButton = Ui.iconButton(context, IconDrawable.MORE, iconSize * 0.6f, iconSize,
-                Color.WHITE);
+        menuButton = roundButton(context, IconDrawable.MORE);
         menuButton.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 if (ContentHeader.this.listener != null) {
@@ -116,29 +124,65 @@ public class ContentHeader extends FrameLayout {
                 }
             }
         });
-        FrameLayout.LayoutParams menuParams = new FrameLayout.LayoutParams(Ui.px(iconSize),
-                Ui.px(iconSize));
+        FrameLayout.LayoutParams menuParams = new FrameLayout.LayoutParams(Ui.px(BUTTON),
+                Ui.px(BUTTON));
         menuParams.gravity = Gravity.END | Gravity.TOP;
-        menuParams.rightMargin = Ui.px(16f);
-        menuParams.topMargin = Ui.px(iconTop);
         addView(menuButton, menuParams);
+
+        // "Ordenar" chip (replaces the options button when the screen has sorting)
+        menuChipLabel = Ui.text(context, "", 6.75f, 0xFFDDDDDD, Ui.inter(500));
+        menuChipLabel.setGravity(Gravity.CENTER);
+        menuChipLabel.setSingleLine(true);
+        menuChip = new FrameLayout(context);
+        menuChip.addView(menuChipLabel, new FrameLayout.LayoutParams(WRAP, MATCH));
+        menuChip.setPadding(Ui.px(8), 0, Ui.px(8), 0);
+        final View chipRing = new View(context);
+        chipRing.setBackground(Ui.ring(BUTTON / 2f + RING, 1.5f));
+        chipRing.setVisibility(View.GONE);
+        FrameLayout.LayoutParams chipRingParams = new FrameLayout.LayoutParams(MATCH, MATCH);
+        int m = Ui.px(RING);
+        chipRingParams.setMargins(-m, -m, -m, -m);
+        menuChip.addView(chipRing, chipRingParams);
+        menuChip.setBackground(Ui.shape(Ui.FILL_SOFT, BUTTON / 2f, Ui.BORDER_SOFT, 0.5f));
+        menuChip.setVisibility(View.GONE);
+        menuChip.setFocusable(true);
+        menuChip.setFocusableInTouchMode(false);
+        menuChip.setClickable(true);
+        Ui.hover(menuChip);
+        menuChip.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            public void onFocusChange(View v, boolean hasFocus) {
+                chipRing.setVisibility(hasFocus ? View.VISIBLE : View.GONE);
+                menuChip.setBackground(Ui.shape(hasFocus ? Ui.FILL_HOVER : Ui.FILL_SOFT,
+                        BUTTON / 2f, Ui.BORDER_SOFT, 0.5f));
+            }
+        });
+        menuChip.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (ContentHeader.this.listener != null) {
+                    ContentHeader.this.listener.onMenu();
+                }
+            }
+        });
+        FrameLayout.LayoutParams chipParams = new FrameLayout.LayoutParams(WRAP, Ui.px(BUTTON));
+        chipParams.gravity = Gravity.END | Gravity.TOP;
+        addView(menuChip, chipParams);
 
         // inline search field
         searchBox = Ui.row(context);
-        searchBox.setBackground(Ui.shape(Ui.FIELD, 4, 0x40FFFFFF, 0.5f));
+        searchBox.setBackground(Ui.shape(Ui.FILL_SOFT, BUTTON / 2f, Ui.BORDER_SOFT, 0.5f));
         searchBox.setVisibility(View.GONE);
-        float inner = fieldHeight >= 20f ? 9f : 7f;
         ImageView fieldIcon = new ImageView(context);
-        fieldIcon.setImageDrawable(new IconDrawable(IconDrawable.SEARCH, Ui.TEXT_DIM, Ui.px(1.2f)));
+        fieldIcon.setImageDrawable(new IconDrawable(IconDrawable.SEARCH, Ui.TEXT_DIM, Ui.px(1.1f)));
         fieldIcon.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
-        LinearLayout.LayoutParams fieldIconParams = Ui.lp(Ui.px(inner), Ui.px(inner));
-        fieldIconParams.leftMargin = Ui.px(fieldHeight >= 20f ? 5f : 3f);
+        LinearLayout.LayoutParams fieldIconParams = Ui.lp(Ui.px(7), Ui.px(7));
+        fieldIconParams.leftMargin = Ui.px(6);
         searchBox.addView(fieldIcon, fieldIconParams);
         searchField = new EditText(context);
         searchField.setHint("Pesquisar nesta lista");
         Ui.styleInput(searchField);
-        searchField.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX,
-                Ui.textSize(fieldHeight >= 20f ? 8.6f : 7.4f));
+        searchField.setTypeface(Ui.inter(400));
+        searchField.setHintTextColor(Ui.TEXT_DIM);
+        searchField.setTextSize(android.util.TypedValue.COMPLEX_UNIT_PX, Ui.textSize(6.75f));
         searchField.setSingleLine(true);
         searchField.setBackgroundColor(0x00000000);
         searchField.setPadding(0, 0, Ui.px(4), 0);
@@ -159,21 +203,68 @@ public class ContentHeader extends FrameLayout {
         LinearLayout.LayoutParams inputParams = Ui.lp(0, MATCH, 1f);
         inputParams.leftMargin = Ui.px(3);
         searchBox.addView(searchField, inputParams);
-        FrameLayout.LayoutParams boxParams = new FrameLayout.LayoutParams(MATCH, Ui.px(fieldHeight));
+        FrameLayout.LayoutParams boxParams = new FrameLayout.LayoutParams(MATCH, Ui.px(BUTTON));
         boxParams.gravity = Gravity.START | Gravity.TOP;
-        boxParams.leftMargin = Ui.px(titleLeft);
-        boxParams.rightMargin = Ui.px(16f + iconSize * 2 + 8f);
-        boxParams.topMargin = Ui.px(Math.max(0f, (height - fieldHeight) / 2f));
+        boxParams.rightMargin = Ui.px(BUTTON * 2 + 8f);
         addView(searchBox, boxParams);
+    }
+
+    /** Round icon button with a white outline when it has the focus. */
+    private static FrameLayout roundButton(Context context, int icon) {
+        FrameLayout box = new FrameLayout(context);
+        ImageView glyph = new ImageView(context);
+        glyph.setImageDrawable(new IconDrawable(icon, Color.WHITE, Ui.px(1.2f)));
+        glyph.setScaleType(ImageView.ScaleType.CENTER_INSIDE);
+        glyph.setPadding(Ui.px(4.5f), Ui.px(4.5f), Ui.px(4.5f), Ui.px(4.5f));
+        box.addView(glyph, new FrameLayout.LayoutParams(MATCH, MATCH));
+        final View ring = new View(context);
+        ring.setBackground(Ui.ring(BUTTON / 2f + RING, 1.5f));
+        ring.setVisibility(View.GONE);
+        FrameLayout.LayoutParams ringParams = new FrameLayout.LayoutParams(MATCH, MATCH);
+        int m = Ui.px(RING);
+        ringParams.setMargins(-m, -m, -m, -m);
+        box.addView(ring, ringParams);
+        box.setBackground(Ui.circle(0x00000000));
+        box.setFocusable(true);
+        box.setFocusableInTouchMode(false);
+        box.setClickable(true);
+        Ui.hover(box);
+        box.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            public void onFocusChange(View v, boolean hasFocus) {
+                ring.setVisibility(hasFocus ? View.VISIBLE : View.GONE);
+                box.setBackground(Ui.circle(hasFocus ? Ui.FILL_HOVER : 0x00000000));
+            }
+        });
+        return box;
     }
 
     public void setTitle(String text, boolean locked) {
         title.setText(text == null ? "" : text);
     }
 
+    /** Number of items shown in the grid (catalogue layout). */
+    public void setCount(int value) {
+        count.setText(String.valueOf(value));
+    }
+
+    /** Shows the options as a chip with this text instead of the round button. */
+    public void setMenuChip(String text) {
+        boolean chip = text != null && text.length() > 0;
+        menuChipLabel.setText(chip ? text : "");
+        menuChip.setVisibility(chip ? View.VISIBLE : View.GONE);
+        menuButton.setVisibility(chip ? View.GONE : View.VISIBLE);
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) searchButton.getLayoutParams();
+        p.rightMargin = Ui.px(chip ? 0f : BUTTON + 4f);
+        searchButton.setLayoutParams(p);
+    }
+
     /** Shows or hides the options button (sorting and other options). */
     public void setMenuVisible(boolean visible) {
         menuButton.setVisibility(visible ? View.VISIBLE : View.GONE);
+        menuChip.setVisibility(View.GONE);
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) searchButton.getLayoutParams();
+        p.rightMargin = Ui.px(visible ? BUTTON + 4f : 0f);
+        searchButton.setLayoutParams(p);
     }
 
     /** Shows or hides the search button (screens without a grid do not need it). */
@@ -183,9 +274,9 @@ public class ContentHeader extends FrameLayout {
 
     public void setListVisible(boolean visible) {
         listButton.setVisibility(visible ? View.VISIBLE : View.GONE);
-        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) title.getLayoutParams();
-        p.leftMargin = Ui.px(visible ? titleLeft + 15f : titleLeft);
-        title.setLayoutParams(p);
+        FrameLayout.LayoutParams p = (FrameLayout.LayoutParams) titleRow.getLayoutParams();
+        p.leftMargin = Ui.px(visible ? BUTTON + 4f : 0f);
+        titleRow.setLayoutParams(p);
     }
 
     public boolean isSearching() {
@@ -198,7 +289,7 @@ public class ContentHeader extends FrameLayout {
 
     public void showSearch() {
         searchBox.setVisibility(View.VISIBLE);
-        title.setVisibility(View.GONE);
+        titleRow.setVisibility(View.GONE);
         searchField.requestFocus();
         // the page may not be attached yet: ask again once it is
         searchField.post(new Runnable() {
@@ -218,7 +309,7 @@ public class ContentHeader extends FrameLayout {
         // a hidden view keeps the focus and would swallow the D-pad keys
         searchField.clearFocus();
         searchBox.setVisibility(View.GONE);
-        title.setVisibility(View.VISIBLE);
+        titleRow.setVisibility(View.VISIBLE);
     }
 
     public void toggleSearch() {

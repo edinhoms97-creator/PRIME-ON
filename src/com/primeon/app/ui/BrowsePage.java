@@ -51,6 +51,8 @@ public class BrowsePage extends ShellPage {
     private static final int SORT_NEWEST = 3;
     private static final int SORT_RATING = 4;
 
+    private static final String[] SORT_CHIP = {"Relevância", "A–Z", "Z–A", "Recentes", "Nota"};
+
     private static final int RECENT_LIMIT = 400;
     /** Delay after the last scroll before the guide of the visible channels is asked for. */
     private static final long EPG_DELAY_MS = 400L;
@@ -721,9 +723,10 @@ public class BrowsePage extends ShellPage {
         }
 
         adapter().setItems(items);
-        header.setTitle(mode == MODE_SERIES
-                ? (category == null ? sectionLabel : category.name) : "",
+        header.setTitle(category == null ? sectionLabel : category.name,
                 category != null && category.locked);
+        header.setCount(items.size());
+        header.setMenuChip(mode == MODE_LIVE ? null : "Ordenar: " + SORT_CHIP[sort]);
         if (grid() != null) {
             grid().post(new Runnable() {
                 public void run() {

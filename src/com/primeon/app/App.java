@@ -21,8 +21,8 @@ public final class App {
     public static final long UPDATE_CHECK_INTERVAL_MS = 6L * 60L * 60L * 1000L;
 
     /** Keep in sync with apktool.yml (versionCode / versionName). */
-    public static final int VERSION_CODE = 230;
-    public static final String VERSION_NAME = "2.3.0";
+    public static final int VERSION_CODE = 240;
+    public static final String VERSION_NAME = "2.4.0";
 
     public static final String USER_AGENT = "PRIME ON/" + VERSION_NAME + " (Android)";
 

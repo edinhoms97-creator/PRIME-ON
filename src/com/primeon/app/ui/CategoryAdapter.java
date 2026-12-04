@@ -2,7 +2,11 @@ package com.primeon.app.ui;
 
 import android.content.Context;
 import android.graphics.Color;
-import android.graphics.Typeface;
+import android.text.SpannableStringBuilder;
+import android.text.Spanned;
+import android.text.TextUtils;
+import android.text.style.ForegroundColorSpan;
+import android.text.style.StyleSpan;
 import android.view.Gravity;
 import android.view.View;
 import android.view.ViewGroup;
@@ -10,6 +14,7 @@ import android.widget.AbsListView;
 import android.widget.BaseAdapter;
 import android.widget.FrameLayout;
 import android.widget.ImageView;
+import android.widget.LinearLayout;
 import android.widget.ListView;
 import android.widget.TextView;
 
@@ -21,12 +26,12 @@ import java.util.List;
 /**
  * Category rows of the left panel. Three layouts, one per reference screen:
  * <ul>
- * <li>{@link #STYLE_TV}: every row is a rounded translucent box; the selected one is white
- * with black text and the count is a plain number;</li>
- * <li>{@link #STYLE_MOVIES}: rows inside the graphite panel; the selected one is a white
+ * <li>{@link #STYLE_TV}: every row is a rounded graphite box with its own gradient; the
+ * selected one is white with black text and the count is a plain number on the right;</li>
+ * <li>{@link #STYLE_MOVIES}: rows inside the surface-1 panel; the selected one is a white
  * pill and the counts are in parentheses;</li>
- * <li>{@link #STYLE_SERIES}: taller rows with a thin divider, white pill for the selected
- * one and counts in parentheses.</li>
+ * <li>{@link #STYLE_SERIES}: rows inside the surface-2 panel with a thin divider, white pill
+ * for the selected one and counts in parentheses.</li>
  * </ul>
  * The focused row gets a white ring (and a soft gray fill when it is not the selected one).
  */
@@ -40,16 +45,13 @@ public class CategoryAdapter extends BaseAdapter {
     public static final int STYLE_MOVIES = 1;
     public static final int STYLE_SERIES = 2;
 
-    /** Distance between the tops of two rows, height of the box, side inset of the box. */
-    private static final float[] PITCH = {30.2f, 25.7f, 30f};
-    private static final float[] BOX_HEIGHT = {24.4f, 21.1f, 26.2f};
-    private static final float[] BOX_INSET = {0f, 3.5f, 6f};
-    private static final float[] BOX_RADIUS = {7f, 5f, 6f};
+    /** Height of a row (design units). */
+    private static final float[] PITCH = {29.7f, 21.7f, 22.7f};
+    private static final float[] BOX_RADIUS = {10f, 6f, 5f};
     /** Text inset inside the box (left) and right inset of the count. */
-    private static final float[] TEXT_LEFT = {8.2f, 7f, 5f};
-    private static final float[] TEXT_RIGHT = {8f, 6f, 5f};
-    private static final float[] TEXT_SIZE = {9.4f, 9.4f, 9.6f};
-
+    private static final float[] TEXT_LEFT = {10f, 7f, 7f};
+    private static final float[] TEXT_RIGHT = {10f, 7f, 7f};
+    private static final float TEXT_SIZE = 7.25f;
     private static final float KEY_SIZE = 8f;
 
     private final Context context;
@@ -150,25 +152,22 @@ public class CategoryAdapter extends BaseAdapter {
         TextView count;
         View border;
         boolean selected;
-        boolean locked;
 
         void apply(boolean focused, int style) {
             if (selected) {
                 box.setBackground(Ui.shape(Ui.ACCENT, BOX_RADIUS[style], 0, 0));
             } else if (style == STYLE_TV) {
-                box.setBackground(Ui.shape(focused ? 0xFF3A3D42 : 0xFF2B2E32, BOX_RADIUS[style],
-                        focused ? Color.WHITE : 0x33FFFFFF, focused ? 1f : 0.5f));
+                box.setBackground(Ui.tvRow(focused));
             } else {
-                box.setBackground(Ui.shape(focused ? 0x26FFFFFF : 0x00000000, BOX_RADIUS[style],
-                        focused ? Color.WHITE : 0x00000000, focused ? 1f : 0f));
+                box.setBackground(Ui.shape(focused ? Ui.FILL_SOFT : 0x00000000, BOX_RADIUS[style],
+                        0, 0));
             }
-            name.setTextColor(selected ? Ui.TEXT_INVERSE : Ui.TEXT);
-            count.setTextColor(selected ? 0xFF2A2A2A : Ui.TEXT_DIM);
-            name.setTypeface(Typeface.create("sans-serif-medium",
-                    selected ? Typeface.BOLD : Typeface.NORMAL));
+            name.setTextColor(selected ? Ui.TEXT_INVERSE : 0xFFD0D0D4);
+            name.setTypeface(Ui.inter(selected ? 700 : 500));
+            count.setTextColor(selected ? 0xFF444444 : 0xFF85858A);
             key.setImageDrawable(new IconDrawable(IconDrawable.KEY,
                     selected ? Ui.TEXT_INVERSE : Ui.KEY, Ui.px(1.4f)));
-            border.setVisibility(focused ? View.VISIBLE : View.GONE);
+            border.setVisibility(focused && !selected ? View.VISIBLE : View.GONE);
         }
     }
 
@@ -186,54 +185,49 @@ public class CategoryAdapter extends BaseAdapter {
             h.root.setLayoutParams(new AbsListView.LayoutParams(
                     ViewGroup.LayoutParams.MATCH_PARENT, Ui.px(PITCH[style])));
 
-            float inset = BOX_INSET[style];
-            float vMargin = (PITCH[style] - BOX_HEIGHT[style]) / 2f;
-
             h.box = new View(context);
             FrameLayout.LayoutParams boxParams = params(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
-            boxParams.leftMargin = Ui.px(inset);
-            boxParams.rightMargin = Ui.px(inset);
-            boxParams.topMargin = Ui.px(vMargin);
-            boxParams.bottomMargin = Ui.px(vMargin);
+                    ViewGroup.LayoutParams.MATCH_PARENT, Gravity.TOP);
+            boxParams.bottomMargin = Ui.px(style == STYLE_TV ? 5f : 0f);
             h.root.addView(h.box, boxParams);
 
             h.divider = new View(context);
-            h.divider.setBackgroundColor(0x1FFFFFFF);
+            h.divider.setBackgroundColor(0x18FFFFFF);
             FrameLayout.LayoutParams dividerParams = params(ViewGroup.LayoutParams.MATCH_PARENT,
-                    Math.max(1, Ui.px(0.3f)), Gravity.TOP | Gravity.START);
-            dividerParams.leftMargin = Ui.px(inset);
-            dividerParams.rightMargin = Ui.px(inset);
+                    Math.max(1, Ui.px(0.4f)), Gravity.BOTTOM | Gravity.START);
             h.root.addView(h.divider, dividerParams);
 
+            LinearLayout row = new LinearLayout(context);
+            row.setOrientation(LinearLayout.HORIZONTAL);
+            row.setGravity(Gravity.CENTER_VERTICAL);
+            row.setPadding(Ui.px(TEXT_LEFT[style]), 0, Ui.px(TEXT_RIGHT[style]), 0);
             h.key = new ImageView(context);
             h.key.setScaleType(ImageView.ScaleType.FIT_CENTER);
-            h.root.addView(h.key, params(Ui.px(KEY_SIZE), Ui.px(KEY_SIZE),
-                    Gravity.CENTER_VERTICAL | Gravity.START));
-
-            h.name = Ui.medium(context, "", TEXT_SIZE[style], Ui.TEXT);
+            LinearLayout.LayoutParams keyParams = Ui.lp(Ui.px(KEY_SIZE), Ui.px(KEY_SIZE));
+            keyParams.rightMargin = Ui.px(3);
+            row.addView(h.key, keyParams);
+            h.name = Ui.text(context, "", TEXT_SIZE, 0xFFD0D0D4, Ui.inter(500));
             h.name.setGravity(Gravity.CENTER_VERTICAL);
             h.name.setSingleLine(true);
-            h.name.setEllipsize(android.text.TextUtils.TruncateAt.END);
-            h.root.addView(h.name, params(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_VERTICAL | Gravity.START));
-
-            h.count = Ui.label(context, "", 9f, Ui.TEXT_DIM, false);
-            h.count.setGravity(Gravity.CENTER_VERTICAL | Gravity.END);
+            h.name.setEllipsize(TextUtils.TruncateAt.END);
+            // the name may shrink, the count never does
+            row.addView(h.name, Ui.lp(0, ViewGroup.LayoutParams.WRAP_CONTENT, 1f));
+            h.count = Ui.text(context, "", TEXT_SIZE, 0xFF85858A, Ui.inter(400));
+            h.count.setGravity(Gravity.CENTER_VERTICAL);
             h.count.setSingleLine(true);
-            h.root.addView(h.count, params(ViewGroup.LayoutParams.WRAP_CONTENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER_VERTICAL | Gravity.END));
+            LinearLayout.LayoutParams countParams = Ui.lp(
+                    ViewGroup.LayoutParams.WRAP_CONTENT, ViewGroup.LayoutParams.WRAP_CONTENT);
+            countParams.leftMargin = Ui.px(style == STYLE_TV ? 4f : 2f);
+            row.addView(h.count, countParams);
+            h.root.addView(row, params(ViewGroup.LayoutParams.MATCH_PARENT,
+                    ViewGroup.LayoutParams.MATCH_PARENT, Gravity.TOP));
 
             h.border = new View(context);
-            h.border.setBackground(Ui.shape(0x00000000, BOX_RADIUS[style] + 0.5f, Color.WHITE,
-                    1f));
+            h.border.setBackground(Ui.shape(0x00000000, BOX_RADIUS[style], Color.WHITE, 1f));
             h.border.setVisibility(View.GONE);
             FrameLayout.LayoutParams borderParams = params(ViewGroup.LayoutParams.MATCH_PARENT,
-                    ViewGroup.LayoutParams.MATCH_PARENT, Gravity.CENTER);
-            borderParams.leftMargin = Ui.px(inset);
-            borderParams.rightMargin = Ui.px(inset);
-            borderParams.topMargin = Ui.px(vMargin);
-            borderParams.bottomMargin = Ui.px(vMargin);
+                    ViewGroup.LayoutParams.MATCH_PARENT, Gravity.TOP);
+            borderParams.bottomMargin = Ui.px(style == STYLE_TV ? 5f : 0f);
             h.root.addView(h.border, borderParams);
 
             h.root.setFocusable(true);
@@ -258,28 +252,21 @@ public class CategoryAdapter extends BaseAdapter {
         Holder h = (Holder) convertView.getTag();
         Category c = items.get(position);
         h.selected = position == selected;
-        h.locked = c.locked;
-        h.name.setText(c.name);
-        h.count.setText(style == STYLE_TV ? String.valueOf(c.count) : "(" + grouped(c.count) + ")");
+        h.name.setText(c.name == null ? "" : c.name.toUpperCase(Ui.PT_BR));
+        if (style == STYLE_TV) {
+            h.count.setText(String.valueOf(c.count));
+        } else {
+            // "Ação (128)": the count follows the name and is lighter
+            SpannableStringBuilder text = new SpannableStringBuilder(" (" + grouped(c.count) + ")");
+            text.setSpan(new ForegroundColorSpan(h.selected ? 0xFF444444 : 0xFF85858A), 0,
+                    text.length(), Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            text.setSpan(new StyleSpan(android.graphics.Typeface.NORMAL), 0, text.length(),
+                    Spanned.SPAN_EXCLUSIVE_EXCLUSIVE);
+            h.count.setText(text);
+        }
         h.divider.setVisibility(style == STYLE_SERIES && position > 0 && !h.selected
                 ? View.VISIBLE : View.GONE);
         h.key.setVisibility(c.locked ? View.VISIBLE : View.GONE);
-
-        float textLeft = BOX_INSET[style] + TEXT_LEFT[style];
-        float countRight = BOX_INSET[style] + TEXT_RIGHT[style];
-
-        FrameLayout.LayoutParams nameParams = (FrameLayout.LayoutParams) h.name.getLayoutParams();
-        nameParams.leftMargin = Ui.px(textLeft + (c.locked ? KEY_SIZE + 3f : 0f));
-        nameParams.rightMargin = Ui.px(countRight + 30f);
-        h.name.setLayoutParams(nameParams);
-
-        FrameLayout.LayoutParams keyParams = (FrameLayout.LayoutParams) h.key.getLayoutParams();
-        keyParams.leftMargin = Ui.px(textLeft - 1f);
-        h.key.setLayoutParams(keyParams);
-
-        FrameLayout.LayoutParams countParams = (FrameLayout.LayoutParams) h.count.getLayoutParams();
-        countParams.rightMargin = Ui.px(countRight);
-        h.count.setLayoutParams(countParams);
 
         h.apply(h.root.isFocused(), style);
 

@@ -65,8 +65,11 @@ public class NewReleasesPage extends ShellPage {
 
     public NewReleasesPage(HomeActivity home) {
         super(home, TopBar.SECTION_NEW, STYLE_SERIES, false);
+        // full-width page: the lists become tabs and every card is a 16:10 thumbnail
+        useTabs(false);
         setupGrid();
-        adapter().setShowTags(true);
+        adapter().setStyle(Cards.STYLE_THUMB);
+        applyStyle(STYLE_MOVIES);
     }
 
     // ------------------------------------------------------------------ lifecycle
@@ -297,11 +300,12 @@ public class NewReleasesPage extends ShellPage {
 
     private void buildCategories() {
         categories.clear();
-        categories.add(new Category(CAT_NEW, "ADICIONADOS RECENTEMENTE"));
-        categories.add(new Category(CAT_MOVIES, "FILMES RECENTES"));
-        categories.add(new Category(CAT_SERIES, "SÉRIES RECENTES"));
-        categories.add(new Category(CAT_SEEN, "VISTOS RECENTEMENTE"));
-        categories.add(new Category(CAT_RESUME, "CONTINUAR ASSISTINDO"));
+        // the lists are the tabs of the page: short names, like the reference theme
+        categories.add(new Category(CAT_NEW, "Todos"));
+        categories.add(new Category(CAT_MOVIES, "Filmes"));
+        categories.add(new Category(CAT_SERIES, "Séries"));
+        categories.add(new Category(CAT_SEEN, "Visto"));
+        categories.add(new Category(CAT_RESUME, "Continuar"));
         updateCounts();
         sidebar.setCategories(categories);
     }
@@ -399,20 +403,46 @@ public class NewReleasesPage extends ShellPage {
         return Texts.fold(item.title);
     }
 
-    /**
-     * Cards keep the layout of their own screen: movies in 4 columns with the title over the
-     * artwork (Filmes), series in 5 columns with the title under the card (Séries). Mixed
-     * lists (movies and series together) are laid out like Séries.
-     */
+    /** Every list is a grid of four 16:10 thumbnails, like the reference page. */
     private void applyStyle(String wanted) {
-        int style = CAT_MOVIES.equals(wanted) ? STYLE_MOVIES : STYLE_SERIES;
+        int style = STYLE_MOVIES;
         if (style == gridStyle) {
             return;
         }
         gridStyle = style;
         applyStyle(style);
-        adapter().setStyle(style == STYLE_MOVIES ? Cards.STYLE_OVER : Cards.STYLE_UNDER);
-        adapter().setShowTags(style == STYLE_MOVIES);
+        adapter().setStyle(Cards.STYLE_THUMB);
+        adapter().setShowTags(false);
+    }
+
+    /** "hoje", "ontem" or "há N dias" for a catalogue timestamp (seconds). */
+    private static String daysAgo(long epochSeconds) {
+        if (epochSeconds <= 0) {
+            return "recentemente";
+        }
+        long days = Math.max(0, (System.currentTimeMillis() / 1000L - epochSeconds) / 86400L);
+        if (days == 0) {
+            return "hoje";
+        }
+        if (days == 1) {
+            return "ontem";
+        }
+        return "há " + days + " dias";
+    }
+
+    /** "agora", "há N min", "há N h" or "há N dias" for a history timestamp (milliseconds). */
+    private static String ago(long millis) {
+        long minutes = Math.max(0, (System.currentTimeMillis() - millis) / 60000L);
+        if (minutes < 1) {
+            return "agora";
+        }
+        if (minutes < 60) {
+            return "há " + minutes + " min";
+        }
+        if (minutes < 1440) {
+            return "há " + (minutes / 60) + " h";
+        }
+        return "há " + (minutes / 1440) + " dias";
     }
 
     private void rebuild() {
@@ -434,6 +464,8 @@ public class NewReleasesPage extends ShellPage {
                 }
                 PosterItem item = historyItem(e);
                 if (item != null && (!search || foldedOf(item).contains(needle))) {
+                    item.sub = item.kind == PosterItem.KIND_CHANNEL ? "Ao vivo"
+                            : (resume ? "Continuar" : "Visto") + " " + ago(e.time);
                     items.add(item);
                 }
             }
@@ -466,11 +498,16 @@ public class NewReleasesPage extends ShellPage {
             if (items.size() > LIMIT) {
                 items = new ArrayList<PosterItem>(items.subList(0, LIMIT));
             }
+            for (PosterItem item : items) {
+                item.badge = "NOVO";
+                item.sub = (item.kind == PosterItem.KIND_SERIES ? "Série" : "Filme")
+                        + " • adicionado " + daysAgo(addedOf(item));
+            }
         }
 
         updateCounts();
         adapter().setItems(items);
-        header.setTitle(category == null ? "NOVOS & RECENTES" : category.name, false);
+        header.setTitle("Novos & Recentes", false);
         if (items.isEmpty()) {
             showEmpty(search ? "Nenhum resultado para \"" + query + "\"."
                     : (CAT_SEEN.equals(wanted) || CAT_RESUME.equals(wanted)

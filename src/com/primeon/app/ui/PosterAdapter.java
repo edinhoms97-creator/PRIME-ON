@@ -94,8 +94,10 @@ public class PosterAdapter extends BaseAdapter {
     }
 
     public View getView(int position, View convertView, ViewGroup parent) {
-        if (convertView == null) {
-            Cards.Card card = Cards.create(context, style);
+        Cards.Card card = convertView == null ? null : (Cards.Card) convertView.getTag();
+        if (card == null || card.style != style) {
+            // a recycled card of another layout (the style changed) is replaced
+            card = Cards.create(context, style);
             convertView = card.root;
             convertView.setTag(card);
         }
@@ -124,9 +126,8 @@ public class PosterAdapter extends BaseAdapter {
     private void bind(View convertView, final int position) {
         final PosterItem item = items.get(position);
         Cards.Card card = (Cards.Card) convertView.getTag();
-        if (item.tag == null || item.tag.length() == 0) {
-            item.tag = showTags ? Items.tagOf(item) : "";
-        }
+        // the type tag is only for mixed grids, and never on the 16:10 cards
+        item.tag = showTags && style != Cards.STYLE_THUMB ? Items.tagOf(item) : "";
         if (item.kind == PosterItem.KIND_CHANNEL && item.number <= 0) {
             // channels without a number are numbered by their position in the list
             item.number = position + 1;

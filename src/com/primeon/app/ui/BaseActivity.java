@@ -8,7 +8,6 @@ import android.view.ViewGroup;
 import android.widget.FrameLayout;
 import android.widget.LinearLayout;
 import android.widget.TextView;
-import android.widget.Toast;
 
 /**
  * Shared plumbing: 16:9 letterboxed content, immersive full screen, toasts and small
@@ -26,7 +25,14 @@ public abstract class BaseActivity extends Activity {
 
     protected FrameLayout root;
     private FrameLayout overlay;
-    private Toast toast;
+    private TextView toastView;
+    private final Runnable hideToast = new Runnable() {
+        public void run() {
+            if (toastView != null) {
+                toastView.setVisibility(View.GONE);
+            }
+        }
+    };
 
     protected void setupContent(View content) {
         Ui.init(this);
@@ -47,15 +53,27 @@ public abstract class BaseActivity extends Activity {
         }
     }
 
+    /** White pill with black text at the bottom of the screen, as in the reference theme. */
     public void toast(String message) {
         if (message == null || message.length() == 0) {
             return;
         }
-        if (toast != null) {
-            toast.cancel();
+        if (toastView == null) {
+            toastView = Ui.text(this, "", 7f, Ui.TEXT_INVERSE, Ui.inter(600));
+            toastView.setBackground(Ui.shape(Ui.ACCENT, 20, 0, 0));
+            toastView.setPadding(Ui.px(10), Ui.px(5.5f), Ui.px(10), Ui.px(5.5f));
+            toastView.setGravity(Gravity.CENTER);
+            toastView.setMaxWidth(Ui.px(380));
+            toastView.setElevation(Ui.px(3));
+            FrameLayout.LayoutParams params = new FrameLayout.LayoutParams(WRAP, WRAP,
+                    Gravity.BOTTOM | Gravity.CENTER_HORIZONTAL);
+            params.bottomMargin = Ui.px(17);
+            root.addView(toastView, params);
         }
-        toast = Toast.makeText(this, message, Toast.LENGTH_LONG);
-        toast.show();
+        toastView.setText(message);
+        toastView.setVisibility(View.VISIBLE);
+        root.removeCallbacks(hideToast);
+        root.postDelayed(hideToast, 2600L);
     }
 
     private FrameLayout newOverlay() {
@@ -73,17 +91,17 @@ public abstract class BaseActivity extends Activity {
                            final View.OnClickListener onPositive) {
         FrameLayout box = newOverlay();
         LinearLayout panel = Ui.column(this);
-        panel.setBackground(Ui.shape(0xFF101010, 8, Ui.LINE, 1));
-        panel.setPadding(Ui.px(18), Ui.px(16), Ui.px(18), Ui.px(14));
+        panel.setBackground(Ui.shape(Ui.DIALOG, 12, 0x22FFFFFF, 0.5f));
+        panel.setPadding(Ui.px(20), Ui.px(18), Ui.px(20), Ui.px(16));
         FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(Ui.px(400), WRAP);
         panelParams.gravity = Gravity.CENTER;
         box.addView(panel, panelParams);
 
-        TextView titleView = Ui.label(this, title, 14, Ui.TEXT, true);
+        TextView titleView = Ui.text(this, title, 12f, Ui.TEXT, Ui.inter(700));
         panel.addView(titleView, Ui.lp(MATCH, WRAP));
 
-        TextView messageView = Ui.label(this, message, 10.5f, Ui.TEXT_DIM, false);
-        messageView.setLineSpacing(Ui.px(2), 1f);
+        TextView messageView = Ui.text(this, message, 8f, 0xFFCFCFD3, Ui.inter(400));
+        messageView.setLineSpacing(0f, 1.24f);
         Ui.ellipsize(messageView, 9);
         LinearLayout.LayoutParams messageParams = Ui.lp(MATCH, WRAP);
         messageParams.topMargin = Ui.px(8);
@@ -101,8 +119,8 @@ public abstract class BaseActivity extends Activity {
                     dismissDialog();
                 }
             });
-            LinearLayout.LayoutParams cp = Ui.lp(WRAP, Ui.px(24));
-            cp.rightMargin = Ui.px(8);
+            LinearLayout.LayoutParams cp = Ui.lp(WRAP, Ui.px(26));
+            cp.rightMargin = Ui.px(6);
             buttons.addView(cancel, cp);
         }
         final FrameLayout confirm = Ui.button(this, positive, true, new View.OnClickListener() {
@@ -113,7 +131,7 @@ public abstract class BaseActivity extends Activity {
                 }
             }
         });
-        buttons.addView(confirm, Ui.lp(WRAP, Ui.px(24)));
+        buttons.addView(confirm, Ui.lp(WRAP, Ui.px(26)));
 
         root.addView(box, new FrameLayout.LayoutParams(MATCH, MATCH));
         confirm.requestFocus();
@@ -123,15 +141,17 @@ public abstract class BaseActivity extends Activity {
     public void showMenu(String title, final String[] items, int selected, final MenuCallback cb) {
         FrameLayout box = newOverlay();
         LinearLayout panel = Ui.column(this);
-        panel.setBackground(Ui.shape(0xFF101010, 6, Ui.LINE, 1));
-        panel.setPadding(Ui.px(8), Ui.px(10), Ui.px(8), Ui.px(10));
-        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(Ui.px(250), WRAP);
+        panel.setBackground(Ui.shape(0xFF161617, 9, 0x22FFFFFF, 0.5f));
+        panel.setPadding(Ui.px(4), Ui.px(4), Ui.px(4), Ui.px(4));
+        FrameLayout.LayoutParams panelParams = new FrameLayout.LayoutParams(Ui.px(220), WRAP);
         panelParams.gravity = Gravity.CENTER;
         box.addView(panel, panelParams);
 
-        TextView titleView = Ui.caps(this, title, 9f, Ui.TEXT_DIM, true, 0.1f);
+        TextView titleView = Ui.caps(this, title, 6f, Ui.TEXT_DIM, true, 0.1f);
         LinearLayout.LayoutParams titleParams = Ui.lp(MATCH, WRAP);
-        titleParams.bottomMargin = Ui.px(6);
+        titleParams.leftMargin = Ui.px(3);
+        titleParams.topMargin = Ui.px(5);
+        titleParams.bottomMargin = Ui.px(3);
         panel.addView(titleView, titleParams);
 
         FrameLayout focusRow = null;
@@ -146,7 +166,7 @@ public abstract class BaseActivity extends Activity {
                     }
                 }
             });
-            panel.addView(row, Ui.lp(MATCH, Ui.px(25)));
+            panel.addView(row, Ui.lp(MATCH, Ui.px(23)));
             if (firstRow == null) {
                 firstRow = row;
             }

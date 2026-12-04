@@ -65,6 +65,8 @@ public class WatchListPage extends ShellPage {
 
     public WatchListPage(HomeActivity home) {
         super(home, TopBar.SECTION_WATCHLIST, STYLE_SERIES, false);
+        // full-width page: the filters become tabs with their item counts
+        useTabs(true);
         setupGrid();
         adapter().setShowTags(true);
         for (String name : FILTER_NAMES) {
@@ -333,17 +335,20 @@ public class WatchListPage extends ShellPage {
 
     /**
      * Cards keep the layout of their own screen: movies in 4 columns with the title over the
-     * artwork (Filmes), everything else in 5 columns with the title under the card (Séries).
+     * artwork (Filmes), channels in 5 columns (TV), everything else in 5 columns with the
+     * title under the card (Séries).
      */
     private void applyStyle() {
-        int style = filter == FILTER_MOVIES ? STYLE_MOVIES : STYLE_SERIES;
+        int style = filter == FILTER_MOVIES ? STYLE_MOVIES
+                : (filter == FILTER_CHANNELS ? STYLE_TV : STYLE_SERIES);
         if (style == gridStyle) {
             return;
         }
         gridStyle = style;
         applyStyle(style);
-        adapter().setStyle(style == STYLE_MOVIES ? Cards.STYLE_OVER : Cards.STYLE_UNDER);
-        adapter().setShowTags(style == STYLE_MOVIES);
+        adapter().setStyle(style == STYLE_MOVIES ? Cards.STYLE_OVER
+                : (style == STYLE_TV ? Cards.STYLE_CHANNEL : Cards.STYLE_UNDER));
+        adapter().setShowTags(style == STYLE_SERIES);
     }
 
     private void rebuild() {
@@ -388,7 +393,7 @@ public class WatchListPage extends ShellPage {
         sidebar.updateCategories(filters);
         sidebar.setSelected(filter);
         adapter().setItems(items);
-        header.setTitle("WATCH LIST", false);
+        header.setTitle("Watch List", false);
         if (items.isEmpty()) {
             showEmpty(search ? "Nenhum resultado para \"" + query + "\"."
                     : (watchList.size() == 0

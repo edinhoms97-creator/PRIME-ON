@@ -719,6 +719,20 @@ def install_logo():
     log("provisional logo installed")
 
 
+def install_fonts():
+    """Copies the bundled typefaces (assets/fonts/*.ttf) into the decoded app."""
+    source = os.path.join(ROOT, "assets", "fonts")
+    if not os.path.isdir(source):
+        log("no assets/fonts directory: the system fonts are used")
+        return
+    target = os.path.join(APP, "assets", "fonts")
+    os.makedirs(target, exist_ok=True)
+    names = sorted(n for n in os.listdir(source) if n.endswith(".ttf"))
+    for name in names:
+        shutil.copyfile(os.path.join(source, name), os.path.join(target, name))
+    log("%d typefaces installed" % len(names))
+
+
 def main():
     remove_paid_code()
     remove_previous_app()
@@ -731,6 +745,7 @@ def main():
     patch_apktool_yml()
     patch_values()
     install_logo()
+    install_fonts()
     check_dangling()
 
 

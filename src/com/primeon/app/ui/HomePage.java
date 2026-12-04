@@ -1,7 +1,9 @@
 package com.primeon.app.ui;
 
 import android.graphics.Color;
-import android.graphics.Paint;
+import android.text.Layout;
+import android.text.StaticLayout;
+import android.text.TextPaint;
 import android.os.Handler;
 import android.view.Gravity;
 import android.view.View;
@@ -28,7 +30,6 @@ import com.primeon.app.net.ImageLoader;
 import com.primeon.app.net.Repository;
 
 import java.util.ArrayList;
-import java.util.Collections;
 import java.util.Comparator;
 import java.util.HashMap;
 import java.util.HashSet;
@@ -56,20 +57,33 @@ public class HomePage extends Page implements TopBar.Listener {
     private static final int FEATURED = 8;
     private static final long ROTATE_MS = 10000L;
 
-    /** Geometry of the reference image, in design units. */
-    private static final float HERO_HEIGHT = 197f;
-    private static final float HERO_IMAGE_HEIGHT = 206f;
-    private static final float CONTENT_LEFT = 36.5f;
-    private static final float CONTENT_RIGHT = 26.5f;
-    /** Right margin of the row header: the "Ver tudo" link ends with the sixth card. */
-    private static final float MORE_RIGHT = 29.6f;
-    private static final float TILE_W = 83.4f;
-    private static final float TILE_GAP = 13.9f;
-    private static final float TITLE_BASELINE = 99.6f;
-    private static final float TITLE_MAX_WIDTH = 540f;
-    private static final float TITLE_MAX_SIZE = 28.5f;
-    private static final float TITLE_MIN_SIZE = 14f;
-    private static final float SYNOPSIS_WIDTH = 326f;
+    /** Geometry of the reference theme, in design units (1 unit = 2 CSS px). */
+    private static final float HERO_HEIGHT = 259.2f;
+    private static final float CONTENT_LEFT = Ui.PAGE_PAD;
+    private static final float CONTENT_RIGHT = Ui.PAGE_PAD;
+    /** The text block ends 110px above the bottom of the hero. */
+    private static final float HERO_BOTTOM = 55f;
+    private static final float HERO_MAX_WIDTH = 340f;
+    private static final float TITLE_MAX_SIZE = 38.4f;
+    private static final float TITLE_MIN_SIZE = 19f;
+    /** Largest size of a title that needs two lines and still clears the top bar. */
+    private static final float TITLE_TWO_LINES = 28.8f;
+    /** Line box of Cinzel (ascent + descent) and the line-height of the reference (1). */
+    private static final float CINZEL_NATURAL = 1.348f;
+    private static final float CINZEL_LINE = 1f;
+    /** Line box of Inter (1.21) and the line-height of the synopsis (1.5). */
+    private static final float INTER_NATURAL = 1.21f;
+    private static final float SYNOPSIS_LINE = 1.5f;
+    private static final float SYNOPSIS_WIDTH = 280f;
+    /** The indicators sit 84px above the bottom of the hero. */
+    private static final float DOTS_BOTTOM = 42f;
+    /** The rows start 62px above the bottom of the hero. */
+    private static final float ROWS_OVERLAP = 31f;
+    /** Six posters per screen; five 16:10 thumbnails. */
+    private static final float TILE_W = 86.6f;
+    private static final float TILE_WIDE = 115f;
+    private static final float TILE_GAP = 8f;
+    private static final float ROW_HEAD_TOP = 14f;
 
     private static final int STYLE_POSTER = 0;
     private static final int STYLE_HISTORY = 1;
@@ -129,7 +143,10 @@ public class HomePage extends Page implements TopBar.Listener {
     private final LinearLayout metaRow;
     private final TextView synopsis;
     private final FrameLayout playButton;
+    private final TextView playLabel;
     private final FrameLayout infoButton;
+    private final FrameLayout watchButton;
+    private final ImageView watchIcon;
     private final LinearLayout dots;
     private final LinearLayout rowsBox;
 
@@ -197,97 +214,84 @@ public class HomePage extends Page implements TopBar.Listener {
     public HomePage(HomeActivity home) {
         super(home);
         body = new FrameLayout(home);
-        body.setBackgroundColor(Ui.BG_HOME);
+        body.setBackgroundColor(Ui.BG);
         addView(body, new FrameLayout.LayoutParams(MATCH, MATCH));
-
-        // near-black gradient with black fades behind the hero and the rows
-        body.addView(Backdrop.view(home, Backdrop.KIND_HOME), new FrameLayout.LayoutParams(MATCH, MATCH));
 
         scroll = new ScrollView(home);
         scroll.setVerticalScrollBarEnabled(false);
         scroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         scroll.setFocusable(false);
         body.addView(scroll, new FrameLayout.LayoutParams(MATCH, MATCH));
+        scroll.setOnScrollChangeListener(new View.OnScrollChangeListener() {
+            public void onScrollChange(View v, int scrollX, int scrollY, int oldScrollX,
+                                        int oldScrollY) {
+                // the bar turns solid once the hero has scrolled away
+                topBar.setSolid(scrollY > Ui.px(15));
+            }
+        });
 
         column = Ui.column(home);
         scroll.addView(column, new FrameLayout.LayoutParams(MATCH, WRAP));
 
-        // ---- hero: picture with the dark fades, then the text block over it
+        // ---- hero: full-bleed picture under the three dark fades of the reference
         hero = new FrameLayout(home);
         hero.setClipChildren(false);
         column.addView(hero, Ui.lp(MATCH, Ui.px(HERO_HEIGHT)));
 
-        // the picture runs a little below the text block and fades into the first row
         heroImage = new ImageView(home);
         heroImage.setScaleType(ImageView.ScaleType.CENTER_CROP);
-        heroImage.setBackgroundColor(Ui.BG_HOME);
-        hero.addView(heroImage, new FrameLayout.LayoutParams(MATCH, Ui.px(HERO_IMAGE_HEIGHT)));
+        heroImage.setBackgroundColor(Color.BLACK);
+        hero.addView(heroImage, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         View heroLeft = new View(home);
-        heroLeft.setBackground(Backdrop.fadeLeft(330, Ui.BG_HOME, 246));
-        hero.addView(heroLeft, new FrameLayout.LayoutParams(Ui.px(330), MATCH));
+        heroLeft.setBackground(Ui.overlay(new int[]{0xF50A0A0B, 0x990A0A0B, 0x000A0A0B},
+                new float[]{0f, 0.38f, 0.72f}, true, false));
+        hero.addView(heroLeft, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         View heroBottom = new View(home);
-        heroBottom.setBackground(Backdrop.fadeBottom(Ui.BG_HOME, 255));
-        FrameLayout.LayoutParams bottomParams = new FrameLayout.LayoutParams(MATCH, Ui.px(66));
-        bottomParams.gravity = Gravity.BOTTOM;
-        bottomParams.bottomMargin = Ui.px(HERO_HEIGHT - HERO_IMAGE_HEIGHT);
-        hero.addView(heroBottom, bottomParams);
+        heroBottom.setBackground(Ui.overlay(new int[]{0xFF0A0A0B, 0x000A0A0B},
+                new float[]{0f, 0.4f}, false, true));
+        hero.addView(heroBottom, new FrameLayout.LayoutParams(MATCH, MATCH));
 
         View heroTop = new View(home);
-        heroTop.setBackground(Backdrop.fadeTop(0xFF000000, 150));
-        FrameLayout.LayoutParams heroTopParams = new FrameLayout.LayoutParams(MATCH, Ui.px(70));
-        heroTopParams.gravity = Gravity.TOP;
-        hero.addView(heroTop, heroTopParams);
+        heroTop.setBackground(Ui.overlay(new int[]{0xBB000000, 0x00000000},
+                new float[]{0f, 0.24f}, false, false));
+        hero.addView(heroTop, new FrameLayout.LayoutParams(MATCH, MATCH));
 
-        // tag pill
-        tagView = Ui.caps(home, "", 6.3f, Ui.TEXT, true, 0.06f);
-        tagView.setGravity(Gravity.CENTER);
+        // text block: pill, title, meta line, synopsis and buttons, 55 units above the bottom
+        LinearLayout heroBox = Ui.column(home);
+        FrameLayout.LayoutParams boxParams = new FrameLayout.LayoutParams(Ui.px(HERO_MAX_WIDTH),
+                WRAP, Gravity.BOTTOM | Gravity.START);
+        boxParams.setMargins(Ui.px(CONTENT_LEFT), 0, 0, Ui.px(HERO_BOTTOM));
+        hero.addView(heroBox, boxParams);
+
+        tagView = Ui.caps(home, "", 6f, Ui.TEXT, true, 0.06f);
         tagView.setSingleLine(true);
-        tagView.setPadding(Ui.px(6), 0, Ui.px(6), 0);
-        tagView.setBackground(Ui.shape(0x66000000, 5.9f, 0x59FFFFFF, 0.5f));
-        FrameLayout.LayoutParams tagParams = new FrameLayout.LayoutParams(WRAP, Ui.px(11.7f));
-        tagParams.gravity = Gravity.TOP | Gravity.START;
-        tagParams.leftMargin = Ui.px(CONTENT_LEFT);
-        tagParams.topMargin = Ui.px(58.1f);
-        hero.addView(tagView, tagParams);
+        tagView.setPadding(Ui.px(6), Ui.px(2.5f), Ui.px(6), Ui.px(2.5f));
+        tagView.setBackground(Ui.shape(0x26FFFFFF, 20, 0x30FFFFFF, 0.5f));
+        heroBox.addView(tagView, Ui.lp(WRAP, WRAP));
 
-        // title: its baseline is pinned at TITLE_BASELINE whatever the size chosen by fitText
         titleView = Ui.serif(home, "", TITLE_MAX_SIZE, Ui.TEXT);
-        titleView.setSingleLine(true);
+        titleView.setLetterSpacing(0.02f);
+        titleView.setMaxLines(2);
         titleView.setEllipsize(android.text.TextUtils.TruncateAt.END);
-        FrameLayout.LayoutParams titleParams = new FrameLayout.LayoutParams(WRAP, WRAP);
-        titleParams.gravity = Gravity.TOP | Gravity.START;
-        titleParams.leftMargin = Ui.px(CONTENT_LEFT);
-        titleParams.topMargin = Ui.px(79f);
-        hero.addView(titleView, titleParams);
+        titleView.setShadowLayer(Ui.px(15), 0, Ui.px(2), 0xAA000000);
+        heroBox.addView(titleView, Ui.lp(MATCH, WRAP));
 
-        // meta line: year, rating box, duration, genre
         metaRow = Ui.row(home);
-        FrameLayout.LayoutParams metaParams = new FrameLayout.LayoutParams(WRAP, Ui.px(9));
-        metaParams.gravity = Gravity.TOP | Gravity.START;
-        metaParams.leftMargin = Ui.px(CONTENT_LEFT);
-        metaParams.topMargin = Ui.px(108.7f);
-        hero.addView(metaRow, metaParams);
+        heroBox.addView(metaRow, Ui.lp(WRAP, WRAP));
 
-        // synopsis (two lines)
-        synopsis = Ui.label(home, "", 7.8f, 0xFFD3D6DB, false);
-        synopsis.setLineSpacing(0f, 1.12f);
+        synopsis = Ui.text(home, "", 8f, 0xFFCFCFD3, Ui.inter(400));
+        synopsis.setLineSpacing(0f, SYNOPSIS_LINE / INTER_NATURAL);
         synopsis.setMaxWidth(Ui.px(SYNOPSIS_WIDTH));
-        Ui.ellipsize(synopsis, 2);
-        FrameLayout.LayoutParams synopsisParams = new FrameLayout.LayoutParams(WRAP, WRAP);
-        synopsisParams.gravity = Gravity.TOP | Gravity.START;
-        synopsisParams.leftMargin = Ui.px(CONTENT_LEFT);
-        synopsisParams.topMargin = Ui.px(125f);
-        hero.addView(synopsis, synopsisParams);
+        Ui.ellipsize(synopsis, 3);
+        LinearLayout.LayoutParams synopsisParams = Ui.lp(MATCH, WRAP);
+        synopsisParams.topMargin = Ui.px(7);
+        synopsisParams.bottomMargin = Ui.px(10);
+        heroBox.addView(synopsis, synopsisParams);
 
-        // buttons
         LinearLayout buttons = Ui.row(home);
-        FrameLayout.LayoutParams buttonsParams = new FrameLayout.LayoutParams(WRAP, Ui.px(18.3f));
-        buttonsParams.gravity = Gravity.TOP | Gravity.START;
-        buttonsParams.leftMargin = Ui.px(CONTENT_LEFT);
-        buttonsParams.topMargin = Ui.px(151.4f);
-        hero.addView(buttons, buttonsParams);
+        heroBox.addView(buttons, Ui.lp(MATCH, Ui.px(23)));
 
         View.OnFocusChangeListener heroFocus = new View.OnFocusChangeListener() {
             public void onFocusChange(View v, boolean hasFocus) {
@@ -297,43 +301,49 @@ public class HomePage extends Page implements TopBar.Listener {
                 }
             }
         };
-        playButton = Ui.pill(home, "Assistir", IconDrawable.PLAY, true, 4,
+        playButton = Ui.action(home, "Assistir", IconDrawable.PLAY, true,
                 new View.OnClickListener() {
                     public void onClick(View v) {
                         playCurrent();
                     }
                 }, heroFocus);
-        LinearLayout.LayoutParams playParams = Ui.pillParams(WRAP, 18.3f);
-        playParams.rightMargin = Ui.px(4.6f);
+        playLabel = (TextView) ((LinearLayout) playButton.getChildAt(0)).getChildAt(1);
+        LinearLayout.LayoutParams playParams = Ui.lp(WRAP, Ui.px(23));
+        playParams.rightMargin = Ui.px(6);
         buttons.addView(playButton, playParams);
-        infoButton = Ui.pill(home, "Mais informações", IconDrawable.INFO, false, 4,
+        infoButton = Ui.action(home, "Mais informações", IconDrawable.INFO, false,
                 new View.OnClickListener() {
                     public void onClick(View v) {
                         openDetails(current);
                     }
                 }, heroFocus);
-        buttons.addView(infoButton, Ui.pillParams(WRAP, 18.3f));
+        LinearLayout.LayoutParams infoParams = Ui.lp(WRAP, Ui.px(23));
+        infoParams.rightMargin = Ui.px(6);
+        buttons.addView(infoButton, infoParams);
+        watchButton = Ui.action(home, "", IconDrawable.PLUS, false,
+                new View.OnClickListener() {
+                    public void onClick(View v) {
+                        toggleCurrentWatchList();
+                    }
+                }, heroFocus);
+        watchIcon = (ImageView) ((LinearLayout) watchButton.getChildAt(0)).getChildAt(0);
+        buttons.addView(watchButton, Ui.lp(Ui.px(23), Ui.px(23)));
 
         // indicators: one focusable cell per featured item
         dots = Ui.row(home);
         dots.setGravity(Gravity.CENTER_VERTICAL);
-        FrameLayout.LayoutParams dotsParams = new FrameLayout.LayoutParams(WRAP, Ui.px(6));
-        dotsParams.gravity = Gravity.TOP | Gravity.START;
-        dotsParams.leftMargin = Ui.px(CONTENT_LEFT);
-        dotsParams.topMargin = Ui.px(177.3f);
+        FrameLayout.LayoutParams dotsParams = new FrameLayout.LayoutParams(WRAP, Ui.px(8.5f),
+                Gravity.BOTTOM | Gravity.START);
+        dotsParams.setMargins(Ui.px(CONTENT_LEFT), 0, 0, Ui.px(DOTS_BOTTOM));
         hero.addView(dots, dotsParams);
 
-        // ---- sections
+        // ---- sections, pulled over the bottom of the hero
         rowsBox = Ui.column(home);
-        column.addView(rowsBox, Ui.lp(MATCH, WRAP));
+        LinearLayout.LayoutParams rowsParams = Ui.lp(MATCH, WRAP);
+        rowsParams.topMargin = -Ui.px(ROWS_OVERLAP);
+        column.addView(rowsBox, rowsParams);
 
         // ---- top bar over the hero
-        View topFade = new View(home);
-        topFade.setBackground(Backdrop.fadeTop(0xFF000000, 190));
-        FrameLayout.LayoutParams fadeParams = new FrameLayout.LayoutParams(MATCH, Ui.px(62));
-        fadeParams.gravity = Gravity.TOP;
-        body.addView(topFade, fadeParams);
-
         topBar = new TopBar(home, this, TopBar.STYLE_HOME);
         topBar.setActive(TopBar.SECTION_HOME);
         FrameLayout.LayoutParams barParams = new FrameLayout.LayoutParams(MATCH, Ui.px(TopBar.HEIGHT));
@@ -851,13 +861,13 @@ public class HomePage extends Page implements TopBar.Listener {
         tiles.clear();
         addRow("Em alta", TopBar.SECTION_MOVIES, STYLE_POSTER, trending);
         addRow("Histórico", TopBar.SECTION_NEW, STYLE_HISTORY, historyItems);
-        addRow("Adicionados recentemente", TopBar.SECTION_NEW, STYLE_POSTER, recent);
-        if (!watchItems.isEmpty()) {
-            addRow("Sua Watch List", TopBar.SECTION_WATCHLIST, STYLE_POSTER, watchItems);
-        }
-        addRow("Filmes em destaque", TopBar.SECTION_MOVIES, STYLE_POSTER, topMovies);
         addRow("Séries em destaque", TopBar.SECTION_SERIES, STYLE_POSTER, topSeries);
+        addRow("Lançamentos", TopBar.SECTION_NEW, STYLE_POSTER, recent);
         addRow("Canais ao vivo", TopBar.SECTION_TV, STYLE_CHANNEL, topChannels);
+        addRow("Filmes em destaque", TopBar.SECTION_MOVIES, STYLE_POSTER, topMovies);
+        if (!watchItems.isEmpty()) {
+            addRow("Minha lista", TopBar.SECTION_WATCHLIST, STYLE_POSTER, watchItems);
+        }
         for (Row row : rows) {
             buildRow(row);
             rowsBox.addView(row.box, Ui.lp(MATCH, WRAP));
@@ -882,6 +892,7 @@ public class HomePage extends Page implements TopBar.Listener {
             synopsis.setText("");
             playButton.setVisibility(View.GONE);
             infoButton.setVisibility(View.GONE);
+            watchButton.setVisibility(View.GONE);
         }
     }
 
@@ -952,6 +963,7 @@ public class HomePage extends Page implements TopBar.Listener {
                 }
                 item = Items.movie(s, watchList);
                 item.progress = e.progress();
+                item.sub = "Filme • " + ago(e.time);
             } else if ("e".equals(e.type)) {
                 Series s = seriesById.get(e.parentId);
                 if (s == null || hidden.contains("s:" + s.categoryId)) {
@@ -964,18 +976,35 @@ public class HomePage extends Page implements TopBar.Listener {
                 item = Items.episode(episode, s);
                 item.progress = e.progress();
                 item.ref = e;
+                item.sub = "Episódio • " + ago(e.time);
             } else if ("l".equals(e.type)) {
                 Stream s = liveById.get(e.id);
                 if (s == null || hidden.contains("l:" + s.categoryId)) {
                     continue;
                 }
                 item = Items.channel(s, watchList);
+                item.sub = "Ao vivo";
             } else {
                 continue;
             }
             out.add(item);
         }
         return out;
+    }
+
+    /** "agora", "há N min", "há N h" or "há N dias" for a history timestamp (milliseconds). */
+    private static String ago(long millis) {
+        long minutes = Math.max(0, (System.currentTimeMillis() - millis) / 60000L);
+        if (minutes < 1) {
+            return "agora";
+        }
+        if (minutes < 60) {
+            return "há " + minutes + " min";
+        }
+        if (minutes < 1440) {
+            return "há " + (minutes / 60) + " h";
+        }
+        return "há " + (minutes / 1440) + " dias";
     }
 
     private void addRow(String title, int section, int style, List<PosterItem> items) {
@@ -988,25 +1017,31 @@ public class HomePage extends Page implements TopBar.Listener {
         row.box = Ui.column(home);
 
         LinearLayout header = Ui.row(home);
-        TextView title = Ui.medium(home, row.title, 10.5f, Ui.TEXT);
+        TextView title = Ui.text(home, row.title, 11f, Ui.TEXT, Ui.inter(600));
         header.addView(title, Ui.lp(WRAP, WRAP));
         header.addView(new View(home), Ui.lp(0, 1, 1f));
 
         LinearLayout more = Ui.row(home);
-        more.setPadding(Ui.px(4), Ui.px(2), Ui.px(4), Ui.px(2));
+        more.setPadding(Ui.px(4), Ui.px(3), Ui.px(4), Ui.px(3));
         more.setBackground(Ui.navBackground());
         more.setFocusable(true);
         more.setFocusableInTouchMode(false);
         more.setClickable(true);
         Ui.hover(more);
-        more.addView(Ui.label(home, "Ver tudo", 7.2f, 0xFFD3D6DB, false), Ui.lp(WRAP, WRAP));
+        final TextView moreLabel = Ui.text(home, "Ver tudo", 7.5f, Ui.TEXT_DIM, Ui.inter(400));
+        more.addView(moreLabel, Ui.lp(WRAP, WRAP));
         ImageView chevron = new ImageView(home);
-        chevron.setImageDrawable(new IconDrawable(IconDrawable.CHEVRON_RIGHT, 0xFFD3D6DB,
-                Ui.px(1f)));
+        chevron.setImageDrawable(new IconDrawable(IconDrawable.CHEVRON_RIGHT, Ui.TEXT_DIM,
+                Ui.px(1.1f)));
         chevron.setScaleType(ImageView.ScaleType.FIT_CENTER);
-        LinearLayout.LayoutParams chevronParams = Ui.lp(Ui.px(5), Ui.px(5));
-        chevronParams.leftMargin = Ui.px(2.5f);
+        LinearLayout.LayoutParams chevronParams = Ui.lp(Ui.px(6), Ui.px(6));
+        chevronParams.leftMargin = Ui.px(2);
         more.addView(chevron, chevronParams);
+        more.setOnFocusChangeListener(new View.OnFocusChangeListener() {
+            public void onFocusChange(View v, boolean hasFocus) {
+                moreLabel.setTextColor(hasFocus ? Ui.TEXT : Ui.TEXT_DIM);
+            }
+        });
         more.setOnClickListener(new View.OnClickListener() {
             public void onClick(View v) {
                 home.navigate(row.section);
@@ -1014,35 +1049,38 @@ public class HomePage extends Page implements TopBar.Listener {
         });
         header.addView(more, Ui.lp(WRAP, WRAP));
 
-        LinearLayout.LayoutParams headerParams = Ui.lp(MATCH, Ui.px(10));
-        headerParams.topMargin = Ui.px(row == rows.get(0) ? 2f : 11.3f);
+        LinearLayout.LayoutParams headerParams = Ui.lp(MATCH, Ui.px(13));
+        headerParams.topMargin = Ui.px(ROW_HEAD_TOP);
         headerParams.leftMargin = Ui.px(CONTENT_LEFT);
-        headerParams.rightMargin = Ui.px(MORE_RIGHT);
+        headerParams.rightMargin = Ui.px(CONTENT_RIGHT);
         row.box.addView(header, headerParams);
 
         if (row.items.isEmpty()) {
-            TextView hint = Ui.label(home, "Nada por aqui ainda.", 8f, Ui.TEXT_FAINT, false);
+            TextView hint = Ui.label(home, "Nada por aqui ainda.", 7.5f, Ui.TEXT_FAINT, false);
             LinearLayout.LayoutParams hintParams = Ui.lp(MATCH, Ui.px(22));
             hintParams.leftMargin = Ui.px(CONTENT_LEFT);
             row.box.addView(hint, hintParams);
             return;
         }
 
-        int cardWidth = Ui.px(TILE_W);
-        int cardHeight = Cards.heightFor(Cards.STYLE_HOME, cardWidth);
+        int cardWidth = Ui.px(row.style == STYLE_HISTORY ? TILE_WIDE : TILE_W);
+        int cardStyle = row.style == STYLE_HISTORY ? Cards.STYLE_THUMB
+                : (row.style == STYLE_CHANNEL ? Cards.STYLE_CHANNEL : Cards.STYLE_HOME);
+        int cardHeight = Cards.heightFor(cardStyle, cardWidth);
         HorizontalScrollView stripScroll = new HorizontalScrollView(home);
         stripScroll.setHorizontalScrollBarEnabled(false);
         stripScroll.setOverScrollMode(View.OVER_SCROLL_NEVER);
         stripScroll.setFocusable(false);
         stripScroll.setClipToPadding(false);
         stripScroll.setClipChildren(false);
-        stripScroll.setPadding(Ui.px(CONTENT_LEFT), 0, Ui.px(CONTENT_RIGHT), 0);
+        // room for the outline and the glow of the focused card (track padding: 14px / 12px)
+        stripScroll.setPadding(Ui.px(CONTENT_LEFT), Ui.px(7), Ui.px(CONTENT_RIGHT), Ui.px(6));
         row.strip = Ui.row(home);
         row.strip.setGravity(Gravity.TOP);
         row.strip.setClipChildren(false);
         stripScroll.addView(row.strip, new FrameLayout.LayoutParams(WRAP, WRAP));
-        LinearLayout.LayoutParams stripParams = Ui.lp(MATCH, cardHeight + Ui.px(3));
-        stripParams.topMargin = Ui.px(4.5f);
+        LinearLayout.LayoutParams stripParams = Ui.lp(MATCH, cardHeight + Ui.px(13));
+        stripParams.topMargin = Ui.px(2);
         row.box.addView(stripScroll, stripParams);
 
         for (PosterItem item : row.items) {
@@ -1071,7 +1109,10 @@ public class HomePage extends Page implements TopBar.Listener {
             }
         };
 
-        Cards.Card card = Cards.tile(home, Cards.STYLE_HOME, cardWidth);
+        int style = row.style == STYLE_HISTORY ? Cards.STYLE_THUMB
+                : (row.style == STYLE_CHANNEL || item.kind == PosterItem.KIND_CHANNEL
+                ? Cards.STYLE_CHANNEL : Cards.STYLE_HOME);
+        Cards.Card card = Cards.tile(home, style, cardWidth);
         Cards.bind(card, item, cardWidth);
         Cards.clickable(card, click, longClick, focus);
         LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) card.root.getLayoutParams();
@@ -1088,7 +1129,8 @@ public class HomePage extends Page implements TopBar.Listener {
         if (focus == null) {
             return false;
         }
-        return isInside(focus, playButton) || isInside(focus, infoButton) || isInside(focus, dots);
+        return isInside(focus, playButton) || isInside(focus, infoButton)
+                || isInside(focus, watchButton) || isInside(focus, dots);
     }
 
     private static boolean isInside(View view, ViewGroup parent) {
@@ -1158,41 +1200,34 @@ public class HomePage extends Page implements TopBar.Listener {
         }
         playButton.setVisibility(View.VISIBLE);
         infoButton.setVisibility(View.VISIBLE);
+        watchButton.setVisibility(View.VISIBLE);
         requestHeroInfo(item);
         HeroInfo info = heroInfo.get(keyOf(item));
         if (info == null) {
             info = new HeroInfo();
         }
 
-        // tag: the category of the item (or its type when the category is unknown)
-        String category = categoryNames.get(item.categoryId);
-        String tag = category != null && category.length() > 0 ? category
-                : (item.kind == PosterItem.KIND_CHANNEL ? "CANAL AO VIVO" : Items.tagOf(item));
+        // pill: the type of the featured item
+        String tag = item.kind == PosterItem.KIND_SERIES ? "SÉRIE ORIGINAL"
+                : (item.kind == PosterItem.KIND_CHANNEL ? "CANAL AO VIVO" : "FILME ORIGINAL");
         tagView.setText(tag);
         tagView.setVisibility(View.VISIBLE);
 
-        // title: serif capitals, shrunk to fit one line; the baseline stays at TITLE_BASELINE
-        String name = item.title == null ? "" : item.title.toUpperCase(Ui.PT_BR);
-        Ui.fitText(titleView, name, Ui.px(TITLE_MAX_WIDTH), TITLE_MAX_SIZE, TITLE_MIN_SIZE);
-        Paint.FontMetrics metrics = titleView.getPaint().getFontMetrics();
-        FrameLayout.LayoutParams titleParams = (FrameLayout.LayoutParams) titleView.getLayoutParams();
-        titleParams.topMargin = Ui.px(TITLE_BASELINE) + Math.round(metrics.ascent);
-        titleView.setLayoutParams(titleParams);
+        // title: Cinzel capitals
+        fitHeroTitle(item.title == null ? "" : item.title.toUpperCase(Ui.PT_BR));
 
-        // meta line: year, rating box, duration, genre
+        // meta line: year, age box, duration, genre
         metaRow.removeAllViews();
         boolean first = true;
         if (item.year != null && item.year.length() > 0) {
             addMetaText(item.year);
             first = false;
         }
-        String box = info.age != null && info.age.length() > 0 ? info.age
-                : (item.rating != null && item.rating.length() > 0 ? "★ " + item.rating : "");
-        if (box.length() > 0) {
+        if (info.age != null && info.age.length() > 0) {
             if (!first) {
                 addMetaDot();
             }
-            addMetaBox(box);
+            addMetaBox(info.age);
             first = false;
         }
         if (info.duration != null && info.duration.length() > 0) {
@@ -1211,27 +1246,98 @@ public class HomePage extends Page implements TopBar.Listener {
         addMetaText(genre);
 
         synopsis.setText(info.plot == null ? "" : info.plot);
+        playLabel.setText(item.progress > 0.02f && item.progress < 0.95f ? "Continuar" : "Assistir");
+        updateWatchButton();
 
         ImageLoader.loadHero(heroImage, info.backdrop, item.image);
         updateDots();
     }
 
+    /**
+     * Hero title: one line at the size of the reference (38.4 units) whenever it fits;
+     * longer names use two lines, small enough to stay under the top bar.
+     */
+    private void fitHeroTitle(String name) {
+        int width = Ui.px(HERO_MAX_WIDTH);
+        float size;
+        if (fits(titleView, name, width, TITLE_MAX_SIZE, 1)) {
+            size = Ui.fitLinesSize(titleView, name, width, TITLE_MAX_SIZE, TITLE_MAX_SIZE, 1,
+                    Layout.Alignment.ALIGN_NORMAL);
+        } else {
+            size = Ui.fitLinesSize(titleView, name, width, TITLE_TWO_LINES, TITLE_MIN_SIZE, 2,
+                    Layout.Alignment.ALIGN_NORMAL);
+        }
+        // the reference sets line-height: 1 while the line box of the font is taller: the
+        // lines are tightened to the reference height and the block is pushed down by the
+        // half-leading the browser adds above the caps
+        titleView.setLineSpacing(0f, CINZEL_LINE / CINZEL_NATURAL);
+        LinearLayout.LayoutParams params = (LinearLayout.LayoutParams) titleView.getLayoutParams();
+        params.topMargin = Ui.px(6f + (CINZEL_NATURAL - CINZEL_LINE) / 2f * size);
+        params.bottomMargin = Ui.px(7f);
+        titleView.setLayoutParams(params);
+    }
+
+    /** True when {@code text} needs no ellipsis in {@code lines} lines at {@code units}. */
+    private static boolean fits(TextView view, String text, int width, float units, int lines) {
+        TextPaint paint = view.getPaint();
+        paint.setTextSize(Ui.textSize(units));
+        StaticLayout layout = StaticLayout.Builder
+                .obtain(text, 0, text.length(), paint, width)
+                .setAlignment(Layout.Alignment.ALIGN_NORMAL)
+                .setMaxLines(lines)
+                .setEllipsize(android.text.TextUtils.TruncateAt.END)
+                .build();
+        return layout.getEllipsisCount(layout.getLineCount() - 1) == 0;
+    }
+
+    /** The square button of the hero follows the Watch List of the featured item. */
+    private void updateWatchButton() {
+        boolean saved = current != null && watchList != null && Items.typeOf(current) != null
+                && watchList.has(Items.typeOf(current), Items.idOf(current));
+        watchIcon.setImageDrawable(new IconDrawable(saved ? IconDrawable.CHECK : IconDrawable.PLUS,
+                Ui.TEXT, Ui.px(1.5f)));
+    }
+
+    /** Watch List button of the hero: adds or removes the featured item. */
+    private void toggleCurrentWatchList() {
+        if (current == null || watchList == null || Items.typeOf(current) == null) {
+            return;
+        }
+        boolean added = Items.toggleWatchList(current, watchList);
+        toast(added ? "Adicionado à Watch List" : "Removido da Watch List");
+        updateWatchButton();
+        if (!loaded) {
+            return;
+        }
+        focusKey = "hero";
+        focusRow = -1;
+        refresh();
+        watchButton.post(new Runnable() {
+            public void run() {
+                if (watchButton.getVisibility() == View.VISIBLE && !watchButton.isFocused()) {
+                    watchButton.requestFocus();
+                }
+            }
+        });
+    }
+
     private void addMetaText(String text) {
-        metaRow.addView(Ui.label(home, text, 8f, 0xFFE6E8EB, false), Ui.lp(WRAP, WRAP));
+        metaRow.addView(Ui.text(home, text, 7.5f, 0xFFC2C2C6, Ui.inter(400)), Ui.lp(WRAP, WRAP));
     }
 
     private void addMetaDot() {
-        TextView dot = Ui.label(home, "•", 8f, 0x99FFFFFF, false);
-        LinearLayout.LayoutParams params = Ui.lp(WRAP, WRAP);
-        params.leftMargin = Ui.px(3);
-        params.rightMargin = Ui.px(3);
+        View dot = new View(home);
+        dot.setBackground(Ui.circle(0xFFBBBBBB));
+        LinearLayout.LayoutParams params = Ui.lp(Ui.px(2), Ui.px(2));
+        params.leftMargin = Ui.px(4.5f);
+        params.rightMargin = Ui.px(4.5f);
         metaRow.addView(dot, params);
     }
 
     private void addMetaBox(String text) {
-        TextView box = Ui.label(home, text, 6.4f, Ui.TEXT, false);
-        box.setBackground(Ui.shape(0x00000000, 2, 0x99FFFFFF, 0.5f));
-        box.setPadding(Ui.px(3), Ui.px(0.9f), Ui.px(3), Ui.px(0.9f));
+        TextView box = Ui.text(home, text, 6.5f, Ui.TEXT, Ui.inter(400));
+        box.setBackground(Ui.shape(0x00000000, 2, 0x66FFFFFF, 0.5f));
+        box.setPadding(Ui.px(3), Ui.px(0.5f), Ui.px(3), Ui.px(0.5f));
         metaRow.addView(box, Ui.lp(WRAP, WRAP));
     }
 
@@ -1249,14 +1355,18 @@ public class HomePage extends Page implements TopBar.Listener {
             cell.setFocusable(true);
             cell.setFocusableInTouchMode(false);
             cell.setClickable(true);
-            cell.setBackground(Ui.navBackground());
+            final View ring = new View(home);
+            ring.setBackground(Ui.ring(4.25f, 1f));
+            ring.setVisibility(View.GONE);
+            cell.addView(ring, new FrameLayout.LayoutParams(MATCH, MATCH));
             View mark = new View(home);
-            FrameLayout.LayoutParams markParams = new FrameLayout.LayoutParams(Ui.px(2.1f),
-                    Ui.px(2.1f));
+            FrameLayout.LayoutParams markParams = new FrameLayout.LayoutParams(Ui.px(4.5f),
+                    Ui.px(4.5f));
             markParams.gravity = Gravity.CENTER;
             cell.addView(mark, markParams);
             cell.setOnFocusChangeListener(new View.OnFocusChangeListener() {
                 public void onFocusChange(View v, boolean hasFocus) {
+                    ring.setVisibility(hasFocus ? View.VISIBLE : View.GONE);
                     if (hasFocus) {
                         focusKey = "hero";
                         focusRow = -1;
@@ -1270,7 +1380,7 @@ public class HomePage extends Page implements TopBar.Listener {
                 }
             });
             Ui.hover(cell);
-            dots.addView(cell, Ui.lp(Ui.px(7.2f), Ui.px(6)));
+            dots.addView(cell, Ui.lp(Ui.px(8.5f), Ui.px(8.5f)));
             dotCells.add(cell);
             dotMarks.add(mark);
         }
@@ -1294,15 +1404,15 @@ public class HomePage extends Page implements TopBar.Listener {
         for (int i = 0; i < dotMarks.size(); i++) {
             boolean on = i == active;
             View mark = dotMarks.get(i);
-            mark.setBackground(on ? Ui.shape(Color.WHITE, 1.3f, 0, 0) : Ui.circle(0x66FFFFFF));
+            mark.setBackground(on ? Ui.shape(Color.WHITE, 2.25f, 0, 0) : Ui.circle(0x66FFFFFF));
             FrameLayout.LayoutParams params = (FrameLayout.LayoutParams) mark.getLayoutParams();
-            params.width = Ui.px(on ? 11.2f : 2.1f);
-            params.height = Ui.px(on ? 2.6f : 2.1f);
+            params.width = Ui.px(on ? 13f : 4.5f);
+            params.height = Ui.px(4.5f);
             mark.setLayoutParams(params);
             // the active item is a wide pill: its cell is wider than the dots
             LinearLayout.LayoutParams cellParams =
                     (LinearLayout.LayoutParams) dotCells.get(i).getLayoutParams();
-            cellParams.width = Ui.px(on ? 12f : 7.2f);
+            cellParams.width = Ui.px(on ? 17f : 8.5f);
             dotCells.get(i).setLayoutParams(cellParams);
         }
     }

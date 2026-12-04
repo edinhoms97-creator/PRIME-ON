@@ -29,6 +29,10 @@ public class PosterItem {
     public String subtitle = "";
     /** Live cards: how much of the programme has been shown (0..1, -1 when unknown). */
     public float fraction = -1f;
+    /** 16:10 cards: small line under the title. */
+    public String sub = "";
+    /** 16:10 cards: badge on the top-left corner ("NOVO"). */
+    public String badge = "";
 
     public PosterItem(int kind, String title, String image, String rating, Object ref) {
         this.kind = kind;
