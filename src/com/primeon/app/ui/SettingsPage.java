@@ -297,6 +297,12 @@ public class SettingsPage extends ShellPage {
 
     private void renderAbout() {
         addRow("Versão", App.VERSION_NAME + " (" + App.VERSION_CODE + ")", null, null);
+        addRow("Interface HTML 16:9", "Abrir",
+                "A página de referência do PRIME ON, em tela cheia (WebView)", new View.OnClickListener() {
+                    public void onClick(View v) {
+                        home.openWeb();
+                    }
+                });
         addRow("Player", "ExoPlayer (Media3)", "Reprodutor nativo do aplicativo", null);
         addRow("Repositório", "Abrir", App.RELEASES_URL, new View.OnClickListener() {
             public void onClick(View v) {

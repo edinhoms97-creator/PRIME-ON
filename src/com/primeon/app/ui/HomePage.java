@@ -493,6 +493,10 @@ public class HomePage extends Page implements TopBar.Listener {
         home.openSettings();
     }
 
+    public void onWeb() {
+        home.openWeb();
+    }
+
     // ------------------------------------------------------------------ data
 
     private void load() {

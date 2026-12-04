@@ -500,6 +500,10 @@ public abstract class ShellPage extends Page implements CategoryPanel.Listener,
         home.openSettings();
     }
 
+    public void onWeb() {
+        home.openWeb();
+    }
+
     // ------------------------------------------------------------------ grid callbacks
 
     public abstract void onClick(PosterItem item);

@@ -107,6 +107,12 @@ MANIFEST = """<?xml version="1.0" encoding="utf-8" standalone="no"?>
             android:exported="false"
             android:screenOrientation="sensorLandscape" />
         <activity
+            android:name="com.primeon.app.ui.WebActivity"
+            android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
+            android:exported="false"
+            android:screenOrientation="sensorLandscape"
+            android:windowSoftInputMode="stateHidden|adjustPan" />
+        <activity
             android:name="com.primeon.app.ui.ProfileActivity"
             android:configChanges="keyboardHidden|orientation|screenSize|smallestScreenSize|screenLayout|uiMode"
             android:exported="false"
@@ -733,6 +739,17 @@ def install_fonts():
     log("%d typefaces installed" % len(names))
 
 
+def install_web():
+    """Copies the single-file HTML view (web/prime-on.html) into the decoded app."""
+    source = os.path.join(ROOT, "web", "prime-on.html")
+    if not os.path.isfile(source):
+        raise SystemExit("web/prime-on.html not found: the HTML view is part of the app")
+    target = os.path.join(APP, "assets", "web")
+    os.makedirs(target, exist_ok=True)
+    shutil.copyfile(source, os.path.join(target, "prime-on.html"))
+    log("HTML view installed (%d bytes)" % os.path.getsize(source))
+
+
 def main():
     remove_paid_code()
     remove_previous_app()
@@ -746,6 +763,7 @@ def main():
     patch_values()
     install_logo()
     install_fonts()
+    install_web()
     check_dangling()
 
 

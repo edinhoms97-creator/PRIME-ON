@@ -57,6 +57,7 @@ public class IconDrawable extends Drawable {
     public static final int CHEVRON_UP = 42;
     public static final int GRID = 43;
     public static final int FILTER = 44;
+    public static final int WEB = 45;
 
     private final int kind;
     private final Paint stroke = new Paint(Paint.ANTI_ALIAS_FLAG);
@@ -335,6 +336,11 @@ public class IconDrawable extends Drawable {
                 line(canvas, 4f, 7f, 20f, 7f);
                 line(canvas, 7f, 12f, 17f, 12f);
                 line(canvas, 10f, 17f, 14f, 17f);
+                break;
+            case WEB:
+                canvas.drawCircle(12f, 12f, 9f, stroke);
+                canvas.drawOval(7.5f, 3f, 16.5f, 21f, stroke);
+                line(canvas, 3f, 12f, 21f, 12f);
                 break;
             case PLAY:
             default:

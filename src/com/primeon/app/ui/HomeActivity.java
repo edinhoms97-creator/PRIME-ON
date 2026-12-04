@@ -234,6 +234,15 @@ public class HomeActivity extends BaseActivity {
         startActivityForResult(new Intent(this, ProfileActivity.class), REQUEST_PROFILE);
     }
 
+    /** Opens the HTML view: the reference page bundled in the app, in a 16:9 WebView. */
+    public void openWeb() {
+        try {
+            startActivity(new Intent(this, WebActivity.class));
+        } catch (Throwable error) {
+            toast("A interface HTML não está disponível neste aparelho.");
+        }
+    }
+
     /** Opens the details of a movie. */
     public void openMovie(Stream movie) {
         if (movie == null) {

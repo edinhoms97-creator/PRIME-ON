@@ -12,6 +12,7 @@ file as a plain APK offers to "install XAPK" instead:
   * every dex is DEX 039 (Android 9+)
   * resources.arsc is stored and every stored entry starts on a 4-byte boundary
   * aapt2 reports package com.primeon.app, minSdk 28 and the HomeActivity launcher
+  * the HTML view (assets/web/prime-on.html) is bundled whole and WebActivity is declared
 """
 import os
 import re
@@ -85,6 +86,12 @@ def main():
         if z.getinfo("resources.arsc").compress_type != zipfile.ZIP_STORED:
             fail("resources.arsc is compressed (Android 11+ refuses such APKs)")
         dexes = sorted(n for n in names if re.fullmatch(r"classes\d*\.dex", n))
+        page = "assets/web/prime-on.html"
+        if page not in names:
+            fail("missing " + page + " (the HTML view)")
+        data = z.read(page)
+        if not data.startswith(b"<!DOCTYPE html>") or b"</html>" not in data[-64:]:
+            fail(page + " is not the complete HTML view")
         for dex in dexes:
             if z.read(dex)[:8] != b"dex\n039\x00":
                 fail(dex + " is not DEX 039 (Android 9+)")
@@ -107,6 +114,10 @@ def main():
         fail("HomeActivity is not a launcher activity")
     if "native-code" in badging:
         fail("unexpected native code")
+    tree = subprocess.run([aapt2, "dump", "xmltree", apk, "--file", "AndroidManifest.xml"],
+                          capture_output=True, text=True).stdout
+    if "com.primeon.app.ui.WebActivity" not in tree:
+        fail("WebActivity (the HTML view) is not declared in the manifest")
 
     print("OK: %s" % apk)
     print("    %d bytes, %d entries, %d dex, package %s %s (%s), minSdk 28"

@@ -77,6 +77,36 @@ para o pipeline progressivo — o Media3 do APK de referência não tem o módul
 `./tools/hlstest/run.sh` cobre esse código (playlist mestre, janela ao vivo, AES-128,
 byte range, init fMP4, seek, redirecionamento).
 
+## Interface HTML (2.5.0)
+
+`web/prime-on.html` é a página de referência do PRIME ON em **arquivo único** (HTML + CSS +
+JS + fontes, 480 KB), adaptada para paisagem 16:9. No aplicativo ela abre em tela cheia
+(`WebActivity`, WebView dentro da mesma caixa 16:9 das telas nativas) pelo ícone de globo da
+barra superior ou por Config > Sobre > **Interface HTML 16:9**.
+
+- **Fidelidade**: a página é copiada como está (mesma marcação, estilos, dados, ícones, arte
+  procedural, navegação, modal, player, atalhos e `localStorage`). Só muda o que precisa
+  para rodar em arquivo único: o Tailwind (preflight + `.ring`) e as fontes Inter, Cinzel,
+  Oswald e Montserrat foram embutidos, e o script de análise da plataforma foi comentado.
+- **16:9**: a página rola dentro de `#scroll`, dentro da área de desenho `#view`. `vw` e
+  `vh` passam a valer na área de desenho (`--vw` / `--vh`), que é o layout da referência
+  entre 1280×720 e 1920×1080 e é escalada inteira fora dessa faixa (telas menores reduzem,
+  TVs maiores ampliam). As media queries de tela pequena só valem em retrato. O player é
+  sempre uma caixa 16:9 centrada.
+- **WebView antigo**: sem `@layer` / `@property` (Tailwind achatado, `.ring` direto),
+  `inset` expandido, e `cqw` / `aspect-ratio` calculados por JS quando o WebView não os
+  suporta (Chrome < 105 / < 88).
+- **Conteúdo**: é o catálogo de exemplo da página de referência (24 filmes, 20 séries, 30
+  canais, vídeos de teste do Google); o catálogo do servidor Xtream continua nas telas
+  nativas. Watch List, histórico e progresso ficam no `localStorage` do WebView.
+- **Controle**: setas, OK / Enter, Tab e Voltar (= Esc) vão direto para a página; as teclas
+  de mídia do controle viram os atalhos do player (Espaço, N, P, J, L).
+
+Para regerar o arquivo: `python3 tools/build_web.py` (usa a página de referência salva em
+`work/primeon-html/` e as fontes do `@fontsource`; `--legacy-test` gera uma variante com
+os fallbacks forçados para comparação). `tools/prepare.py` copia `web/prime-on.html` para
+`assets/web/` do APK e `tools/check_apk.py` confere que ele está lá.
+
 ## Chave de assinatura
 
 A chave fica em `.toolchain/keys/primeon.jks` (senha em `keystore.pass`) e **não** está no
@@ -87,7 +117,8 @@ instalado não consegue atualizar.
 > 2.2.0 (220) e a 2.3.0 (230) usavam uma segunda chave, que também foi perdida quando o
 > ambiente de build foi recriado (ela existia só em `.toolchain/keys/`). A 2.4.0 (240)
 > está assinada com uma terceira chave, por isso quem tem a 2.0.0–2.3.0 instalada precisa
-> **desinstalar** antes de instalar a 2.4.0. Essa chave está guardada em `/PRIME ON/keys/`
+> **desinstalar** antes de instalar a 2.4.0. A 2.5.0 (250) usa a mesma chave da 2.4.0, então
+> quem tem a 2.4.0 atualiza normalmente. Essa chave está guardada em `/PRIME ON/keys/`
 > no Dropbox (`primeon.jks` e `keystore.pass`): copie os dois arquivos para
 > `.toolchain/keys/` antes de um build local, ou cadastre-os como os segredos
 > `PRIMEON_KEYSTORE_B64` e `PRIMEON_KEYSTORE_PASS` do repositório.

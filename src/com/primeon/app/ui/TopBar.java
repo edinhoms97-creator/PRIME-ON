@@ -50,6 +50,9 @@ public class TopBar extends FrameLayout {
         void onNotifications();
 
         void onProfile();
+
+        /** Opens the HTML view (web/prime-on.html) in its own screen. */
+        void onWeb();
     }
 
     private static final String[] LABELS = {
@@ -254,6 +257,20 @@ public class TopBar extends FrameLayout {
         LinearLayout.LayoutParams bellParams = Ui.lp(Ui.px(BUTTON), Ui.px(BUTTON));
         bellParams.leftMargin = Ui.px(RIGHT_GAP);
         bar.addView(bell, bellParams);
+
+        // the HTML view: the reference page itself, in 16:9
+        FrameLayout web = roundButton(context, IconDrawable.WEB, Color.WHITE, false);
+        web.setContentDescription("Interface HTML");
+        web.setOnClickListener(new View.OnClickListener() {
+            public void onClick(View v) {
+                if (TopBar.this.listener != null) {
+                    TopBar.this.listener.onWeb();
+                }
+            }
+        });
+        LinearLayout.LayoutParams webParams = Ui.lp(Ui.px(BUTTON), Ui.px(BUTTON));
+        webParams.leftMargin = Ui.px(RIGHT_GAP);
+        bar.addView(web, webParams);
 
         FrameLayout profile = roundButton(context, IconDrawable.PROFILE, 0xFF111111, true);
         profile.setOnClickListener(new View.OnClickListener() {
