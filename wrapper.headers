@@ -1,0 +1,13 @@
+HTTP/2 200 
+date: Fri, 04 Dec 2026 15:39:04 GMT
+content-type: text/html
+cache-control: public, no-cache
+content-security-policy: frame-ancestors 'self'
+x-frame-options: SAMEORIGIN
+set-cookie: __cf_bm=7Q713KDnv5DfkWbvkazDUMpCSmjsY6sMPp1r8PE2Hso-1796398743.843934-1.0.1.1-92BF.HldjkoU4yrOVGLy5GqleBOPH7_Nlu1Q5EH0jl8FyC19UhUlES.nNOEL_kkqHRdghiH87fUCjJj7BgfAY9Fi4gwYoeKcVZIZFQvazlCJb0l7zNIZ3MCTQSiIAa5E; HttpOnly; SameSite=None; Partitioned; Secure; Path=/; Domain=arena.site; Expires=Fri, 04 Dec 2026 16:09:04 GMT
+report-to: {"group":"cf-nel","max_age":604800,"endpoints":[{"url":"https://a.nel.cloudflare.com/report/v4?s=fc8o%2FsCTyf%2FG%2BwkVe3ovBtnmZuh7oIx%2F%2FKUHspA9dOfy84VKmrukrFp3nd16b9KQ%2Fexi0OBfXz05KXwjjcHALssV8ie7Ag7NuDjGncrDQV4PRFgPJxaME%2FtSx3B2J%2Bt4C4PeHuE4Pn1bfM%2B7BqQ7WuAV%2FL9HDhp5bSRvVfmZ1pLtaA%3D%3D"}]}
+nel: {"report_to":"cf-nel","success_fraction":0.0,"max_age":604800}
+server: cloudflare
+cf-ray: a64be6d50f6d5fa6-IAD
+alt-svc: h3=":443"; ma=86400
+

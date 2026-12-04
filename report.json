@@ -1,0 +1,111 @@
+{
+  "url": "https://01a23db1-37b6-709b-b5f0-66f9538f78d2.arena.site/",
+  "documents": [
+    {
+      "url": "https://01a23db1-37b6-709b-b5f0-66f9538f78d2.arena.site/",
+      "status": 200,
+      "content_type": "text/html",
+      "file": "resp_00_01a23db1-37b6-709b-b5f0-66f9538f78d2.arena.site_index.html",
+      "bytes": 15035
+    },
+    {
+      "url": "https://fonts.gstatic.com/l/font?kit=UcCB3FwrK3iLTeHuS_nVMrMxCp50SjIw2boKoduKmMEVuLyfU5NJeWUdIOjBeTGiXZdND2M&skey=c491285d6722e4fa&v=v20",
+      "status": 200,
+      "content_type": "text/html; charset=utf-8",
+      "file": "resp_01_fonts.gstatic.com_l_font.html",
+      "bytes": 38380
+    },
+    {
+      "url": "https://01a23db1-37b6-709b-b5f0-66f9538f78d2.arena.site/?embed=true",
+      "status": 200,
+      "content_type": "text/html",
+      "file": "resp_02_01a23db1-37b6-709b-b5f0-66f9538f78d2.arena.site_index.html",
+      "bytes": 80281
+    }
+  ],
+  "shots": [
+    {
+      "name": "home_1280x720",
+      "file": "shot_01_home_1280x720.png"
+    },
+    {
+      "name": "home_scroll_1",
+      "file": "shot_02_home_scroll_1.png"
+    },
+    {
+      "name": "home_scroll_2",
+      "file": "shot_03_home_scroll_2.png"
+    },
+    {
+      "name": "home_scroll_3",
+      "file": "shot_04_home_scroll_3.png"
+    },
+    {
+      "name": "nav_TV_ok",
+      "file": "shot_05_nav_TV_ok.png"
+    },
+    {
+      "name": "nav_TV_scroll",
+      "file": "shot_06_nav_TV_scroll.png"
+    },
+    {
+      "name": "nav_Filmes_ok",
+      "file": "shot_07_nav_Filmes_ok.png"
+    },
+    {
+      "name": "nav_Filmes_scroll",
+      "file": "shot_08_nav_Filmes_scroll.png"
+    },
+    {
+      "name": "nav_Séries_ok",
+      "file": "shot_09_nav_Séries_ok.png"
+    },
+    {
+      "name": "nav_Séries_scroll",
+      "file": "shot_10_nav_Séries_scroll.png"
+    },
+    {
+      "name": "nav_Novos & Recentes_ok",
+      "file": "shot_11_nav_Novos___Recentes_ok.png"
+    },
+    {
+      "name": "nav_Novos & Recentes_scroll",
+      "file": "shot_12_nav_Novos___Recentes_scroll.png"
+    },
+    {
+      "name": "nav_Watch List_ok",
+      "file": "shot_13_nav_Watch_List_ok.png"
+    },
+    {
+      "name": "nav_Watch List_scroll",
+      "file": "shot_14_nav_Watch_List_scroll.png"
+    },
+    {
+      "name": "nav_Buscar_miss",
+      "file": "shot_15_nav_Buscar_miss.png"
+    },
+    {
+      "name": "player_1280x720",
+      "file": "shot_16_player_1280x720.png"
+    },
+    {
+      "name": "home_1920x1080",
+      "file": "shot_17_home_1920x1080.png"
+    },
+    {
+      "name": "home_1600x900",
+      "file": "shot_18_home_1600x900.png"
+    },
+    {
+      "name": "home_430x932",
+      "file": "shot_19_home_430x932.png"
+    }
+  ],
+  "frame_urls": [
+    "https://01a23db1-37b6-709b-b5f0-66f9538f78d2.arena.site/",
+    "https://01a23db1-37b6-709b-b5f0-66f9538f78d2.arena.site/?embed=true"
+  ],
+  "wrapper_dom.html": 15214,
+  "app_dom.html": 442366,
+  "css_bytes": 34257
+}
