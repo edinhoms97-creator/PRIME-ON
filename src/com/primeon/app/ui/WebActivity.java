@@ -142,14 +142,19 @@ public class WebActivity extends BaseActivity {
      * <li>the "Restaurar dados de exemplo" item of the profile menu is taken out;</li>
      * <li>"Limpar histórico" and "Esvaziar Watch List" are forwarded to the app (the page
      * does not send an event for them).</li>
+     * <li>the name shown in place of a channel logo stays on one line inside the logo
+     * box: the page wraps it on two lines, and the second line runs over the name and
+     * the badges of the card, so the font gets smaller until the line fits.</li>
      * </ul>
-     * The layout of the page is not touched.
+     * The drawing of the page is not touched; only the cards of the channels without a
+     * logo get a smaller font.
      */
     private static final String NO_DATA_SHIM =
             "(function(){try{if(window.__poShim)return;window.__poShim=1;" +
             "var css='.po-hide{display:none!important}.chip:empty{display:none!important}"
                     + ".mcard.po-norate .rate,.mcard.po-norate .yr span:last-child"
-                    + "{display:none!important}';" +
+                    + "{display:none!important}"
+                    + ".clogo.l5.po-text{padding-left:6px;padding-right:6px}';" +
             "var st=document.createElement('style');st.textContent=css;document.head.appendChild(st);" +
             "var t=0;" +
             "function item(el){var c=el.closest('[data-key]');return c&&typeof ITEMS!=='undefined'?ITEMS[c.dataset.key]:null}" +
@@ -187,12 +192,15 @@ public class WebActivity extends BaseActivity {
             "l=document.querySelectorAll('.genres span');" +
             "for(i=0;i<l.length;i++){x=l[i].textContent.trim();if(x==='+'||x==='IMDb 0.0')l[i].classList.add('po-hide');}" +
             "l=document.querySelectorAll('.clogo');q=[];"
-                    + "for(i=0;i<l.length;i++){m=l[i];if(m.firstElementChild||m.textContent.trim().length<6)continue;"
+                    + "var vw=parseFloat(getComputedStyle(document.documentElement).getPropertyValue('--vw'))||12.8,"
+                    + "base=Math.min(32,Math.max(16,2.3*vw));"
+                    + "for(i=0;i<l.length;i++){m=l[i];"
+                    + "if(m.firstElementChild){m.classList.remove('po-text');continue;}"
+                    + "m.classList.add('po-text');m.style.whiteSpace='nowrap';"
                     + "var rg=document.createRange();rg.selectNodeContents(m);var b=rg.getBoundingClientRect(),"
                     + "cs=getComputedStyle(m),aw=m.clientWidth-parseFloat(cs.paddingLeft)-parseFloat(cs.paddingRight),"
-                    + "ah=m.clientHeight-parseFloat(cs.paddingTop)-parseFloat(cs.paddingBottom),k=1;"
-                    + "if(b.width>0&&aw>0&&b.width>aw)k=Math.min(k,aw/b.width);"
-                    + "if(b.height>0&&ah>0&&b.height>ah)k=Math.min(k,ah/b.height);"
+                    + "fs=parseFloat(cs.fontSize),k=1;"
+                    + "if(b.width>0&&aw>0&&fs>0&&b.width*base/fs>aw)k=aw/(b.width*base/fs);"
                     + "if(k<1)q.push([m,k]);}"
                     + "for(i=0;i<q.length;i++){q[i][0].style.fontSize="
                     + "'calc(clamp(16px,calc(2.3 * var(--vw)),32px) * '+(q[i][1]*0.98).toFixed(3)+')';}"

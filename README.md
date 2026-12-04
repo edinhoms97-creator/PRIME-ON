@@ -77,7 +77,7 @@ para o pipeline progressivo — o Media3 do APK de referência não tem o módul
 `./tools/hlstest/run.sh` cobre esse código (playlist mestre, janela ao vivo, AES-128,
 byte range, init fMP4, seek, redirecionamento).
 
-## Interface HTML (2.6.0)
+## Interface HTML (2.6.1)
 
 `web/prime-on.html` é a página do PRIME ON em **arquivo único** (HTML + CSS + JS, 488 KB),
 em paisagem 16:9. No aplicativo ela abre em tela cheia (`WebActivity`, WebView dentro da
@@ -102,8 +102,9 @@ Config > Sobre > **Interface HTML 16:9**. A Home nativa (`HomePage.java` /
 - **Nada inventado**: a página preenche o que falta com padrões (ano atual, "14+",
   "90 min", "0.0", uma temporada, um programa de TV de exemplo). Um script injetado pela
   `WebActivity` esconde essas partes enquanto o painel não informa o valor, tira do menu
-  "Restaurar dados de exemplo" e reduz o texto do logo dos canais sem imagem. O arquivo da
-  página não é alterado.
+  "Restaurar dados de exemplo" e ajusta o nome que aparece no lugar do logo dos canais sem
+  imagem: uma linha só, do tamanho da caixa do logo, sem passar por cima dos selos do
+  cartão. O arquivo da página não é alterado.
 - **Limite**: a página desenha a lista inteira de uma vez; por isso a tela HTML mostra os
   primeiros 400 filmes, 300 séries e 500 canais (o que está na Watch List e no histórico
   vem primeiro). As telas nativas continuam com o catálogo inteiro.
@@ -123,8 +124,9 @@ instalado não consegue atualizar.
 > 2.2.0 (220) e a 2.3.0 (230) usavam uma segunda chave, que também foi perdida quando o
 > ambiente de build foi recriado (ela existia só em `.toolchain/keys/`). A 2.4.0 (240)
 > está assinada com uma terceira chave, por isso quem tem a 2.0.0–2.3.0 instalada precisa
-> **desinstalar** antes de instalar a 2.4.0. A 2.5.0 (250) e a 2.6.0 (260) usam a mesma
-> chave da 2.4.0, então quem tem a 2.4.0 ou a 2.5.0 atualiza normalmente. Essa chave está guardada em `/PRIME ON/keys/`
+> **desinstalar** antes de instalar a 2.4.0. A 2.5.0 (250), a 2.6.0 (260) e a 2.6.1 (261)
+> usam a mesma chave da 2.4.0, então quem tem a 2.4.0, a 2.5.0 ou a 2.6.0 atualiza
+> normalmente. Essa chave está guardada em `/PRIME ON/keys/`
 > no Dropbox (`primeon.jks` e `keystore.pass`): copie os dois arquivos para
 > `.toolchain/keys/` antes de um build local, ou cadastre-os como os segredos
 > `PRIMEON_KEYSTORE_B64` e `PRIMEON_KEYSTORE_PASS` do repositório.
