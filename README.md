@@ -77,35 +77,41 @@ para o pipeline progressivo — o Media3 do APK de referência não tem o módul
 `./tools/hlstest/run.sh` cobre esse código (playlist mestre, janela ao vivo, AES-128,
 byte range, init fMP4, seek, redirecionamento).
 
-## Interface HTML (2.5.0)
+## Interface HTML (2.6.0)
 
-`web/prime-on.html` é a página de referência do PRIME ON em **arquivo único** (HTML + CSS +
-JS + fontes, 480 KB), adaptada para paisagem 16:9. No aplicativo ela abre em tela cheia
-(`WebActivity`, WebView dentro da mesma caixa 16:9 das telas nativas) pelo ícone de globo da
-barra superior ou por Config > Sobre > **Interface HTML 16:9**.
+`web/prime-on.html` é a página do PRIME ON em **arquivo único** (HTML + CSS + JS, 488 KB),
+em paisagem 16:9. No aplicativo ela abre em tela cheia (`WebActivity`, WebView dentro da
+mesma caixa 16:9 das telas nativas) pelo ícone de globo da barra superior ou por
+Config > Sobre > **Interface HTML 16:9**. A Home nativa (`HomePage.java` /
+`HomeActivity.java`) continua intacta.
 
-- **Fidelidade**: a página é copiada como está (mesma marcação, estilos, dados, ícones, arte
-  procedural, navegação, modal, player, atalhos e `localStorage`). Só muda o que precisa
-  para rodar em arquivo único: o Tailwind (preflight + `.ring`) e as fontes Inter, Cinzel,
-  Oswald e Montserrat foram embutidos, e o script de análise da plataforma foi comentado.
-- **16:9**: a página rola dentro de `#scroll`, dentro da área de desenho `#view`. `vw` e
-  `vh` passam a valer na área de desenho (`--vw` / `--vh`), que é o layout da referência
-  entre 1280×720 e 1920×1080 e é escalada inteira fora dessa faixa (telas menores reduzem,
-  TVs maiores ampliam). As media queries de tela pequena só valem em retrato. O player é
-  sempre uma caixa 16:9 centrada.
-- **WebView antigo**: sem `@layer` / `@property` (Tailwind achatado, `.ring` direto),
-  `inset` expandido, e `cqw` / `aspect-ratio` calculados por JS quando o WebView não os
-  suporta (Chrome < 105 / < 88).
-- **Conteúdo**: é o catálogo de exemplo da página de referência (24 filmes, 20 séries, 30
-  canais, vídeos de teste do Google); o catálogo do servidor Xtream continua nas telas
-  nativas. Watch List, histórico e progresso ficam no `localStorage` do WebView.
+- **Dados reais**: quando a página termina de carregar, `WebActivity` monta o catálogo do
+  perfil ativo (`Repository`: categorias, canais, filmes, séries, Watch List, histórico e
+  progresso) e entrega em `window.PrimeOn.setData(...)`; a lista de exemplo da página não
+  é mais usada. O que a lista não traz (sinopse, backdrop, duração, classificação,
+  gêneros) chega depois, por item, e os episódios de cada série e o guia dos canais são
+  carregados sob demanda (`setEpisodes`, `setEpg`).
+- **Player nativo**: `useNativePlayer: true`; o botão Assistir chama
+  `PrimeOnBridge.play(json)` e abre o `PlayerActivity` (ExoPlayer), com os canais da mesma
+  categoria ou a série inteira como playlist.
+- **Ponte** (`window.PrimeOnBridge`, `@JavascriptInterface`): `play`, `onOpenDetail`,
+  `onSeasonSelected`, `onHistoryAdded`, `onWatchListChanged`, `onProgressSaved`,
+  `onReady`, e `onHistoryCleared` / `onWatchListCleared` (os itens "Limpar histórico" e
+  "Esvaziar Watch List" da página, que não mandam evento). A Watch List e o histórico
+  mostrados são os do aplicativo.
+- **Nada inventado**: a página preenche o que falta com padrões (ano atual, "14+",
+  "90 min", "0.0", uma temporada, um programa de TV de exemplo). Um script injetado pela
+  `WebActivity` esconde essas partes enquanto o painel não informa o valor, tira do menu
+  "Restaurar dados de exemplo" e reduz o texto do logo dos canais sem imagem. O arquivo da
+  página não é alterado.
+- **Limite**: a página desenha a lista inteira de uma vez; por isso a tela HTML mostra os
+  primeiros 400 filmes, 300 séries e 500 canais (o que está na Watch List e no histórico
+  vem primeiro). As telas nativas continuam com o catálogo inteiro.
 - **Controle**: setas, OK / Enter, Tab e Voltar (= Esc) vão direto para a página; as teclas
   de mídia do controle viram os atalhos do player (Espaço, N, P, J, L).
 
-Para regerar o arquivo: `python3 tools/build_web.py` (usa a página de referência salva em
-`work/primeon-html/` e as fontes do `@fontsource`; `--legacy-test` gera uma variante com
-os fallbacks forçados para comparação). `tools/prepare.py` copia `web/prime-on.html` para
-`assets/web/` do APK e `tools/check_apk.py` confere que ele está lá.
+`tools/prepare.py` copia `web/prime-on.html` para `assets/web/` do APK e
+`tools/check_apk.py` confere que ele está lá.
 
 ## Chave de assinatura
 
@@ -117,8 +123,8 @@ instalado não consegue atualizar.
 > 2.2.0 (220) e a 2.3.0 (230) usavam uma segunda chave, que também foi perdida quando o
 > ambiente de build foi recriado (ela existia só em `.toolchain/keys/`). A 2.4.0 (240)
 > está assinada com uma terceira chave, por isso quem tem a 2.0.0–2.3.0 instalada precisa
-> **desinstalar** antes de instalar a 2.4.0. A 2.5.0 (250) usa a mesma chave da 2.4.0, então
-> quem tem a 2.4.0 atualiza normalmente. Essa chave está guardada em `/PRIME ON/keys/`
+> **desinstalar** antes de instalar a 2.4.0. A 2.5.0 (250) e a 2.6.0 (260) usam a mesma
+> chave da 2.4.0, então quem tem a 2.4.0 ou a 2.5.0 atualiza normalmente. Essa chave está guardada em `/PRIME ON/keys/`
 > no Dropbox (`primeon.jks` e `keystore.pass`): copie os dois arquivos para
 > `.toolchain/keys/` antes de um build local, ou cadastre-os como os segredos
 > `PRIMEON_KEYSTORE_B64` e `PRIMEON_KEYSTORE_PASS` do repositório.
